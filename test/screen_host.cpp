@@ -31,6 +31,13 @@ int main(){
   menu.mode=buttons::Mode::BatteryCells;menu.draft=1;draw(".pio/ui/battery.bmp");
   menu.mode=buttons::Mode::ConfirmFlight;draw(".pio/ui/flight_confirm.bmp");
   menu.mode=buttons::Mode::ConfirmClearLogs;draw(".pio/ui/clear_logs.bmp");
+  screen::draw(true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/diagnostics.bmp");
+  screen::drawVario(f,10000,true,journal,true);
+  screen::drawVario(f,50000,false,journal,false); // Erase old values onto white when readings go stale.
+  screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/vario_stale.bmp");
+  heading.update(100,0,10100);screen::drawCompass(heading,10100,true);
+  heading.update(0,-100,10200);screen::drawCompass(heading,10200,false);
+  screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/compass_updated.bmp");
   assert(DisplayPanel::instance->clipped==0);
-  std::puts("PASS: actual screen renderer, 320x480 pages, no clipped pixels; BMP previews in .pio/ui");
+  std::puts("PASS: actual screen renderer, 320x480 pages, white background / black text / grey selection, no clipped pixels; BMP previews in .pio/ui");
 }

@@ -3,6 +3,7 @@
 #include "SPI.h"
 #include <vector>
 #include <fstream>
+#include <cassert>
 class DisplayPanel : public Adafruit_GFX {
  public:
   static constexpr uint8_t DefaultRotation=0;
@@ -14,7 +15,17 @@ class DisplayPanel : public Adafruit_GFX {
   void drawPixel(int16_t x,int16_t y,uint16_t color)override{
     if(x<0||y<0||x>=_width||y>=_height){++clipped;return;}pixels[y*_width+x]=color;
   }
+  void checkLightTheme() const {
+    size_t white=0,black=0;
+    for(uint16_t color:pixels) {
+      assert(color==0xFFFF || color==0 || color==0xDEFB);
+      white+=color==0xFFFF; black+=color==0;
+    }
+    assert(white>pixels.size()/2 && black>100);
+    assert(pixels.front()==0xFFFF && pixels.back()==0xFFFF);
+  }
   void save(const char *path){
+    checkLightTheme();
     std::ofstream out(path,std::ios::binary);
     const uint32_t stride=(_width*3+3)&~3u,size=54+stride*_height;
     uint8_t header[54]={0x42,0x4d};

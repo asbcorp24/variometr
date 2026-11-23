@@ -10,6 +10,9 @@
 
 namespace screen {
 namespace {
+constexpr uint16_t Background = ILI9341_WHITE;
+constexpr uint16_t Foreground = ILI9341_BLACK;
+constexpr uint16_t Selection = 0xDEFB; // Light grey keeps black labels readable.
 ru::Display<DisplayPanel> tft;
 bool started = false;
 int page = -1;
@@ -24,23 +27,23 @@ void text(int x, int y, int size, uint16_t color, const char *value) {
   tft.setTextSize(size); tft.setTextColor(color); tft.setCursor(x,y); tft.print(value);
 }
 void clear() {
-  tft.fillScreen(ILI9341_BLACK);
+  tft.fillScreen(Background);
   memset(cache,0,sizeof(cache)); batteryPrevious[0] = menuPrevious[0] = 0;
 }
 bool header(int target, const char *title, bool force) {
   if (page != target) force = true;
   page = target;
   if (force) {
-    clear(); text(8,8,2,ILI9341_WHITE,title);
-    tft.drawFastHLine(8,large()?37:25,tft.width()-16,ILI9341_DARKGREY);
+    clear(); text(8,8,2,Foreground,title);
+    tft.drawFastHLine(8,large()?37:25,tft.width()-16,Foreground);
   }
   return force;
 }
-void footer(const char *value) { text(8,tft.height()-15,1,ILI9341_YELLOW,value); }
+void footer(const char *value) { text(8,tft.height()-15,1,Foreground,value); }
 void field(int key, int x, int y, int w, int h, int size, uint16_t color, const char *value, bool force) {
   if (!force && strcmp(cache[key],value)==0) return;
   snprintf(cache[key],sizeof(cache[key]),"%s",value);
-  tft.fillRect(x,y,w,h,ILI9341_BLACK);
+  tft.fillRect(x,y,w,h,Background);
   while (size > 1 && ru::length(value)*6*size > unsigned(w)) --size;
   text(x,y,size,color,value);
 }
@@ -80,8 +83,8 @@ void drawBattery(const battery::State &state) {
   if(strcmp(signature,batteryPrevious)==0) return;
   strcpy(batteryPrevious,signature);
   const int x=tft.width()-86;
-  const uint16_t color=bad?ILI9341_RED:demo?ILI9341_YELLOW:known&&state.percent<=20?ILI9341_ORANGE:ILI9341_GREEN;
-  tft.fillRect(x,2,84,22,ILI9341_BLACK);
+  const uint16_t color=Foreground;
+  tft.fillRect(x,2,84,22,Background);
   tft.drawRect(x+2,4,19,10,color); tft.fillRect(x+21,7,2,4,color);
   if(known) { const int w=int(state.percent*15/100+0.5f); if(w>0)tft.fillRect(x+4,6,w,6,color); }
   text(x+27,4,1,color,percent); text(x+27,15,1,color,detail);
@@ -91,11 +94,11 @@ void draw(bool force) {
   force=header(0,"ДИАГНОСТИКА",force);
   const int top=large()?56:35,step=large()?60:40;
   if(force) {
-    for(int i=0;i<RowCount;++i) text(8,top+i*step,1,ILI9341_CYAN,labels[i]);
+    for(int i=0;i<RowCount;++i) text(8,top+i*step,1,Foreground,labels[i]);
     footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");
   }
   for(int i=0;i<RowCount;++i)
-    field(i,8,top+14+i*step,tft.width()-16,large()?24:16,large()?2:1,ILI9341_WHITE,values[i],force);
+    field(i,8,top+14+i*step,tft.width()-16,large()?24:16,large()?2:1,Foreground,values[i],force);
 }
 void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJournal &journal,bool force) {
   if(!started)return;
@@ -113,18 +116,18 @@ void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJourna
   snprintf(s[7],sizeof(s[7]),journal.active()?"ЗАПИСЬ #%lu  %s":"ПОЛЁТОВ: %lu",static_cast<unsigned long>(journal.active()?journal.current().id:journal.count()),time);
   if(!journal.ready() || journal.error()[0]) snprintf(s[8],sizeof(s[8]),"%s",journal.error());
   if(force) {
-    text(8,big?71:45,big?2:1,ILI9341_CYAN,"ВЕРТ. СКОРОСТЬ м/с");
-    text(8,big?160:110,big?2:1,ILI9341_CYAN,"СРЕДНЯЯ м/с");
-    text(8,big?211:155,1,ILI9341_CYAN,"ВЫСОТА QNH / м");
-    text(big?168:125,big?211:155,1,ILI9341_CYAN,"ОТНОСИТ. / м");
-    text(8,big?313:235,1,ILI9341_CYAN,"ЧАСЫ (! = НУЖНА НАСТРОЙКА)");
+    text(8,big?71:45,big?2:1,Foreground,"ВЕРТ. СКОРОСТЬ м/с");
+    text(8,big?160:110,big?2:1,Foreground,"СРЕДНЯЯ м/с");
+    text(8,big?211:155,1,Foreground,"ВЫСОТА QNH / м");
+    text(big?168:125,big?211:155,1,Foreground,"ОТНОСИТ. / м");
+    text(8,big?313:235,1,Foreground,"ЧАСЫ (! = НУЖНА НАСТРОЙКА)");
     footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");
   }
   const int x[9]={8,big?192:125,8,big?168:125,8,8,8,8,8};
   const int y[9]={big?99:62,big?157:108,big?231:173,big?231:173,big?278:213,big?335:253,big?48:28,big?389:274,big?421:287};
   const int w[9]={tft.width()-16,big?120:110,big?144:110,big?144:110,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16};
   const int size[9]={big?5:4,big?3:2,big?3:2,big?3:2,big?2:1,big?2:1,1,1,1};
-  for(int i=0;i<9;++i) field(i,x[i],y[i],w[i],size[i]*8,size[i],i==0&&ready?(f.velocity>=0?ILI9341_GREEN:ILI9341_ORANGE):i==7&&journal.active()?ILI9341_RED:ILI9341_WHITE,s[i],force);
+  for(int i=0;i<9;++i) field(i,x[i],y[i],w[i],size[i]*8,size[i],Foreground,s[i],force);
 }
 void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &clock,const char *notice,bool force) {
   if(!started)return;
@@ -164,10 +167,10 @@ void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &cl
   for(int i=0;i<13;++i) {
     const int y=i<3?top+i*17:i<10?top+60+(i-3)*dy:i==10?tft.height()-81:i==11?tft.height()-65:tft.height()-49;
     const int size=big&&((i>=3&&i<=9)||i==12)?2:1;
-    const uint16_t color=i==0?(journal.active()?ILI9341_RED:ILI9341_CYAN):i==9||i==11?ILI9341_YELLOW:ILI9341_WHITE;
+    const uint16_t color=Foreground;
     field(i,8,y,w,size*8,size,color,rows[i],force);
   }
-  if(force){text(8,tft.height()-33,1,ILI9341_CYAN,"ДОЛГОЕ ОК: НАСТРОЙКИ");footer("НАЗАД: СЛЕДУЮЩИЙ ЭКРАН");}
+  if(force){text(8,tft.height()-33,1,Foreground,"ДОЛГОЕ ОК: НАСТРОЙКИ");footer("НАЗАД: СЛЕДУЮЩИЙ ЭКРАН");}
 }
 void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,const char *notice,bool testRunning,
               const FlightJournal &journal,size_t journalIndex,const DeviceClock &clock,const battery::State &battery,bool force) {
@@ -194,57 +197,57 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
     const int visible=big?9:6, first=(menu.selected/visible)*visible;
     for(int i=first;i<buttons::MenuCount&&i<first+visible;++i) {
       const int y=top+(i-first)*step;
-      if(i==menu.selected)tft.fillRect(4,y-4,tft.width()-8,28,ILI9341_DARKCYAN);
-      text(8,y,2,ILI9341_WHITE,rows[i]);
+      if(i==menu.selected)tft.fillRect(4,y-4,tft.width()-8,28,Selection);
+      text(8,y,2,Foreground,rows[i]);
     }
     char position[40];snprintf(position,sizeof(position),"%d/%d  ВВЕРХ/ВНИЗ: ВЫБОР",menu.selected+1,buttons::MenuCount);
-    text(8,tft.height()-49,1,ILI9341_CYAN,position);
+    text(8,tft.height()-49,1,Foreground,position);
   } else if(menu.mode==buttons::Mode::Clock) {
     const char *names[]={"ГОД","МЕСЯЦ","ДЕНЬ","ЧАСЫ","МИНУТЫ","СЕКУНДЫ"};
     const int v[]={menu.date.year,menu.date.month,menu.date.day,menu.date.hour,menu.date.minute,menu.date.second};
     for(int i=0;i<6;++i) {
-      if(i==menu.dateField)tft.fillRect(4,top+i*step-4,tft.width()-8,28,ILI9341_DARKCYAN);
-      char row[64];snprintf(row,sizeof(row),"%s: %02d",names[i],v[i]);text(8,top+i*step,2,ILI9341_WHITE,row);
+      if(i==menu.dateField)tft.fillRect(4,top+i*step-4,tft.width()-8,28,Selection);
+      char row[64];snprintf(row,sizeof(row),"%s: %02d",names[i],v[i]);text(8,top+i*step,2,Foreground,row);
     }
-    text(8,tft.height()-49,1,ILI9341_YELLOW,"ОК: СЛЕДУЮЩЕЕ / СОХРАНИТЬ");
+    text(8,tft.height()-49,1,Foreground,"ОК: СЛЕДУЮЩЕЕ / СОХРАНИТЬ");
   } else if(menu.mode==buttons::Mode::Timezone) {
-    text(8,top,2,ILI9341_WHITE,"ЧАСОВОЙ ПОЯС");
-    char zone[32];zoneText(zone,sizeof(zone),int(menu.draft));text(8,top+48,big?3:2,ILI9341_GREEN,zone);
-    text(8,top+100,1,ILI9341_WHITE,"ВВЕРХ/ВНИЗ: ШАГ 15 МИНУТ");
-    text(8,top+122,1,ILI9341_WHITE,"UTC -12:00 ... +14:00");
-    text(8,top+144,1,ILI9341_WHITE,"ВРЕМЯ В ЖУРНАЛЕ ХРАНИТСЯ В UTC");
+    text(8,top,2,Foreground,"ЧАСОВОЙ ПОЯС");
+    char zone[32];zoneText(zone,sizeof(zone),int(menu.draft));text(8,top+48,big?3:2,Foreground,zone);
+    text(8,top+100,1,Foreground,"ВВЕРХ/ВНИЗ: ШАГ 15 МИНУТ");
+    text(8,top+122,1,Foreground,"UTC -12:00 ... +14:00");
+    text(8,top+144,1,Foreground,"ВРЕМЯ В ЖУРНАЛЕ ХРАНИТСЯ В UTC");
   } else if(menu.mode==buttons::Mode::ConfirmZero||menu.mode==buttons::Mode::ConfirmFlight||menu.mode==buttons::Mode::ConfirmClearLogs) {
     const char *prompt=menu.mode==buttons::Mode::ConfirmClearLogs?"ОЧИСТИТЬ ЖУРНАЛ?":menu.mode==buttons::Mode::ConfirmZero?"ОБНУЛИТЬ ВЫСОТУ?":journal.active()?"ЗАВЕРШИТЬ ПОЛЁТ?":"НАЧАТЬ ПОЛЁТ?";
-    text(8,top,2,ILI9341_WHITE,prompt);
-    if(menu.mode==buttons::Mode::ConfirmFlight&&!clock.trusted(millis()))text(8,top+40,1,ILI9341_YELLOW,"ДАТА НЕ ЗАДАНА: ЖУРНАЛ БЕЗ ДАТЫ");
+    text(8,top,2,Foreground,prompt);
+    if(menu.mode==buttons::Mode::ConfirmFlight&&!clock.trusted(millis()))text(8,top+40,1,Foreground,"ДАТА НЕ ЗАДАНА: ЖУРНАЛ БЕЗ ДАТЫ");
     if(menu.mode==buttons::Mode::ConfirmClearLogs) {
-      text(8,top+40,1,ILI9341_YELLOW,"ВСЕ ПОЛЁТЫ БУДУТ УДАЛЕНЫ");
-      text(8,top+58,1,ILI9341_YELLOW,"ВОССТАНОВЛЕНИЕ НЕВОЗМОЖНО");
+      text(8,top+40,1,Foreground,"ВСЕ ПОЛЁТЫ БУДУТ УДАЛЕНЫ");
+      text(8,top+58,1,Foreground,"ВОССТАНОВЛЕНИЕ НЕВОЗМОЖНО");
     }
-    tft.fillRect(menu.confirm?tft.width()/2+4:4,top+88,tft.width()/2-8,32,ILI9341_DARKCYAN);
-    text(20,top+96,2,ILI9341_WHITE,"НЕТ");text(tft.width()/2+20,top+96,2,ILI9341_WHITE,"ДА");
+    tft.fillRect(menu.confirm?tft.width()/2+4:4,top+88,tft.width()/2-8,32,Selection);
+    text(20,top+96,2,Foreground,"НЕТ");text(tft.width()/2+20,top+96,2,Foreground,"ДА");
   } else if(menu.mode==buttons::Mode::BuzzerTest) {
-    text(8,top,2,ILI9341_WHITE,"ТЕСТ ПИЩАЛКИ");text(8,top+42,2,ILI9341_YELLOW,testRunning?"ЗВУЧИТ...":"ТЕСТ ЗАВЕРШЁН");
-    text(8,top+90,1,ILI9341_WHITE,"ИМПУЛЬС, ЗАТЕМ 700/1400/2100 Гц");
-    text(8,top+112,1,ILI9341_WHITE,"ПОСЛЕ ТЕСТА ЗВУК ВАРИО ВЫКЛЮЧЕН");
+    text(8,top,2,Foreground,"ТЕСТ ПИЩАЛКИ");text(8,top+42,2,Foreground,testRunning?"ЗВУЧИТ...":"ТЕСТ ЗАВЕРШЁН");
+    text(8,top+90,1,Foreground,"ИМПУЛЬС, ЗАТЕМ 700/1400/2100 Гц");
+    text(8,top+112,1,Foreground,"ПОСЛЕ ТЕСТА ЗВУК ВАРИО ВЫКЛЮЧЕН");
   } else {
     const bool cells=menu.mode==buttons::Mode::BatteryCells,q=menu.mode==buttons::Mode::Qnh;
-    text(8,top,2,ILI9341_WHITE,cells?"АККУМУЛЯТОР / S":q?"QNH / гПа":"УСРЕДНЕНИЕ / с");
+    text(8,top,2,Foreground,cells?"АККУМУЛЯТОР / S":q?"QNH / гПа":"УСРЕДНЕНИЕ / с");
     char value[40];snprintf(value,sizeof(value),cells?"%.0fS":q?"%.2f":"%.0f",menu.draft);
-    text(8,top+40,4,ILI9341_GREEN,value);
-    text(8,top+92,1,ILI9341_WHITE,cells?"ПОСЛЕДОВАТЕЛЬНЫХ ЯЧЕЕК: 1..6":q?"ШАГ 0.1 гПа, 800..1100":"ШАГ 1 с, 1..30");
+    text(8,top+40,4,Foreground,value);
+    text(8,top+92,1,Foreground,cells?"ПОСЛЕДОВАТЕЛЬНЫХ ЯЧЕЕК: 1..6":q?"ШАГ 0.1 гПа, 800..1100":"ШАГ 1 с, 1..30");
     if(cells){
-      text(8,top+114,1,ILI9341_YELLOW,"ТОЛЬКО Li-ion 4.2 В НА ЯЧЕЙКУ");
-      text(8,top+136,1,ILI9341_YELLOW,"ПРОЦЕНТ ~: ОЦЕНКА ПО НАПРЯЖЕНИЮ");
+      text(8,top+114,1,Foreground,"ТОЛЬКО Li-ion 4.2 В НА ЯЧЕЙКУ");
+      text(8,top+136,1,Foreground,"ПРОЦЕНТ ~: ОЦЕНКА ПО НАПРЯЖЕНИЮ");
       if(!std::isfinite(battery.voltage))strcpy(value,"НЕТ ДАННЫХ ДАТЧИКА");
       else if(std::isfinite(battery.currentAmps))snprintf(value,sizeof(value),"%.2f В  %.3f А",battery.voltage,battery.currentAmps);
       else snprintf(value,sizeof(value),"%.2f В / ТОК НЕ ЗАДАН",battery.voltage);
-      text(8,top+158,1,ILI9341_WHITE,value);
+      text(8,top+158,1,Foreground,value);
       snprintf(value,sizeof(value),"ЁМКОСТЬ: %u мАч",BATTERY_CAPACITY_MAH);
-      text(8,top+180,1,ILI9341_WHITE,value);
+      text(8,top+180,1,Foreground,value);
     }
   }
-  if(notice&&notice[0])text(8,tft.height()-33,1,ILI9341_YELLOW,notice);
+  if(notice&&notice[0])text(8,tft.height()-33,1,Foreground,notice);
   footer(menu.mode==buttons::Mode::BuzzerTest?"ОК/НАЗАД: СТОП И ВОЗВРАТ":"ОК: ПРИНЯТЬ  НАЗАД: ОТМЕНА");
 }
 void drawCompass(const compass::Heading &heading,uint32_t now,bool force) {
@@ -253,11 +256,11 @@ void drawCompass(const compass::Heading &heading,uint32_t now,bool force) {
   const bool big=large(),fresh=heading.fresh(now);
   const int degrees=fresh?int(heading.degrees+0.5f)%360:-1;
   static int oldDegrees=-2;
-  if(force){text(8,big?48:30,1,ILI9341_YELLOW,"БЕЗ КАЛИБРОВКИ. ДЕРЖИТЕ РОВНО.");footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");}
+  if(force){text(8,big?48:30,1,Foreground,"БЕЗ КАЛИБРОВКИ. ДЕРЖИТЕ РОВНО.");footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");}
   if(!force&&degrees==oldDegrees)return;
   oldDegrees=degrees;
   static ru::Display<GFXcanvas1> dial(big?256:176,big?256:176);
-  if(!dial.getBuffer()){text(8,70,1,ILI9341_RED,"НЕТ ПАМЯТИ ДЛЯ КОМПАСА");return;}
+  if(!dial.getBuffer()){text(8,70,1,Foreground,"НЕТ ПАМЯТИ ДЛЯ КОМПАСА");return;}
   const int D=dial.width(),c=D/2,R=c-9;
   dial.fillScreen(0);dial.drawCircle(c,c,R,1);dial.fillTriangle(c-6,1,c+6,1,c,10,1);
   if(fresh){
@@ -269,22 +272,22 @@ void drawCompass(const compass::Heading &heading,uint32_t now,bool force) {
     dial.drawLine(c,c+14,c,c-15,1);dial.fillTriangle(c,c-22,c-6,c-11,c+6,c-11,1);
   }else{dial.setTextSize(1);dial.setTextColor(1);dial.setCursor(c-30,c-4);dial.print("НЕТ ДАННЫХ");}
   uint16_t line[256];const auto *bits=dial.getBuffer();
-  for(int y=0;y<D;++y){for(int x=0;x<D;++x)line[x]=(bits[y*(D/8)+x/8]&(0x80>>(x%8)))?ILI9341_WHITE:ILI9341_BLACK;
+  for(int y=0;y<D;++y){for(int x=0;x<D;++x)line[x]=(bits[y*(D/8)+x/8]&(0x80>>(x%8)))?Foreground:Background;
     tft.drawRGBBitmap((tft.width()-D)/2,(big?74:58)+y,line,D,1);}
   char value[48];const char *names[]={"С","СВ","В","ЮВ","Ю","ЮЗ","З","СЗ"};
   if(fresh)snprintf(value,sizeof(value),"%03d гр.  %s",degrees,names[((degrees+22)/45)%8]);else strcpy(value,"--- гр.");
-  field(20,16,big?365:263,tft.width()-32,big?32:24,big?3:2,ILI9341_CYAN,value,true);
+  field(20,16,big?365:263,tft.width()-32,big?32:24,big?3:2,Foreground,value,true);
 }
 void geometryTest(uint8_t rotation){
   if(!started)return;
   tft.setRotation(rotation);clear();page=-1;
   const int w=tft.width(),h=tft.height();
-  tft.drawRect(0,0,w,h,ILI9341_WHITE);
+  tft.drawRect(0,0,w,h,Foreground);
   for(int y=20;y<h-1;y+=20)tft.drawFastHLine(1,y,w-2,ILI9341_BLUE);
   tft.fillRect(2,2,12,12,ILI9341_RED);tft.fillRect(w-14,2,12,12,ILI9341_GREEN);
   tft.fillRect(2,h-14,12,12,ILI9341_BLUE);tft.fillRect(w-14,h-14,12,12,ILI9341_YELLOW);
   char value[40];snprintf(value,sizeof(value),"R%u: %d x %d",rotation%4,w,h);
-  text(20,36,2,ILI9341_WHITE,"ТЕСТ ЭКРАНА");text(20,66,2,ILI9341_WHITE,value);footer("g: ПОВОРОТ  t: ВОЗВРАТ");
+  text(20,36,2,Foreground,"ТЕСТ ЭКРАНА");text(20,66,2,Foreground,value);footer("g: ПОВОРОТ  t: ВОЗВРАТ");
   Serial.printf("Display R%u: width=%d height=%d\n",rotation%4,w,h);
 }
 void endGeometryTest(){tft.setRotation(DisplayPanel::DefaultRotation);page=-1;}
