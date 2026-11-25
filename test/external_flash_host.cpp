@@ -16,8 +16,8 @@ static int stage=0,busFrees=0,removals=0,registrations=0,inits=0;
 static uint32_t id=0xc22019,size=LOG_FLASH_BYTES;
 static void read4(){}static void write4(){}static void program4(){}static void sector4(){}static void block4(){}
 const spi_flash_chip_t esp_flash_chip_winbond={nullptr,nullptr,nullptr,read4,write4,program4,sector4,block4};
-void pinMode(int pin,int mode){assert(pin==LOG_FLASH_CS&&mode==OUTPUT);}
-void digitalWrite(int pin,int value){assert(pin==LOG_FLASH_CS&&value==HIGH);}
+void pinMode(int pin,int mode){assert((pin==LOG_FLASH_CS||pin==LOG_FLASH_RESET)&&mode==OUTPUT);}
+void digitalWrite(int pin,int value){assert((pin==LOG_FLASH_CS||pin==LOG_FLASH_RESET)&&value==HIGH);}
 const char *esp_err_to_name(esp_err_t){return "simulated";}
 esp_err_t spi_bus_initialize(int host,const spi_bus_config_t *bus,int dma){
   assert(host==SPI2_HOST&&dma==SPI_DMA_DISABLED);
@@ -27,7 +27,7 @@ esp_err_t spi_bus_initialize(int host,const spi_bus_config_t *bus,int dma){
 }
 esp_err_t spi_bus_free(int host){assert(host==SPI2_HOST);++busFrees;return ESP_OK;}
 esp_err_t spi_bus_add_flash_device(esp_flash_t **out,const esp_flash_spi_device_config_t *cfg){
-  assert(cfg->host_id==SPI2_HOST&&cfg->cs_io_num==5&&cfg->io_mode==SPI_FLASH_SLOWRD&&cfg->speed==ESP_FLASH_10MHZ);
+  assert(cfg->host_id==SPI2_HOST&&cfg->cs_io_num==2&&cfg->io_mode==SPI_FLASH_SLOWRD&&cfg->speed==ESP_FLASH_10MHZ);
   if(stage==2)return ESP_ERR_NOT_FOUND;
   *out=&device;return ESP_OK;
 }
@@ -47,6 +47,7 @@ esp_err_t esp_partition_register_external(esp_flash_t *chip,size_t offset,size_t
 }
 int main(int argc,char **argv){
   assert(argc==2);const bool winbond=strcmp(argv[1],"winbond")==0;
+  assert(LOG_FLASH_CS==2&&LOG_FLASH_RESET==15);
   stage=1;assert(!logflash::begin()&&busFrees==0);
   stage=2;assert(!logflash::begin()&&busFrees==1);
   stage=3;assert(!logflash::begin()&&removals==1&&busFrees==2);

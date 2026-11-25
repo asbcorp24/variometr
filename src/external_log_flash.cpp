@@ -32,7 +32,10 @@ bool fail(const char *step, esp_err_t err) {
 }
 bool begin() {
   if (storage) return true;
-  pinMode(LOG_FLASH_CS, OUTPUT); digitalWrite(LOG_FLASH_CS, HIGH);
+  // Keep the module control line inactive. Some SOP8 boards call HOLD#/IO3
+  // "Reset"; pulsing it does not necessarily reset the flash.
+  digitalWrite(LOG_FLASH_RESET, HIGH); pinMode(LOG_FLASH_RESET, OUTPUT);
+  digitalWrite(LOG_FLASH_CS, HIGH); pinMode(LOG_FLASH_CS, OUTPUT);
   spi_bus_config_t bus = {};
   bus.mosi_io_num = LOG_FLASH_MOSI; bus.miso_io_num = LOG_FLASH_MISO;
   bus.sclk_io_num = LOG_FLASH_SCK; bus.quadwp_io_num = bus.quadhd_io_num = -1;
@@ -58,8 +61,8 @@ bool begin() {
   err = esp_partition_register_external(chip, 0, size, Label, ESP_PARTITION_TYPE_DATA,
                                         ESP_PARTITION_SUBTYPE_DATA_SPIFFS, &storage);
   if (err != ESP_OK) { storage = nullptr; return fail("register partition", err); }
-  Serial.printf("External log flash: JEDEC=%06lx, %lu bytes, SPI2 SCK=%d MOSI=%d MISO=%d CS=%d\n",
-                static_cast<unsigned long>(id), static_cast<unsigned long>(size), LOG_FLASH_SCK, LOG_FLASH_MOSI, LOG_FLASH_MISO, LOG_FLASH_CS);
+  Serial.printf("External log flash: JEDEC=%06lx, %lu bytes, SPI2 SCK=%d MOSI=%d MISO=%d CS=%d RESET/HOLD=%d\n",
+                static_cast<unsigned long>(id), static_cast<unsigned long>(size), LOG_FLASH_SCK, LOG_FLASH_MOSI, LOG_FLASH_MISO, LOG_FLASH_CS, LOG_FLASH_RESET);
   return true;
 }
 const esp_partition_t *partition() { return storage; }

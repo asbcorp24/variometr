@@ -47,6 +47,26 @@ void field(int key, int x, int y, int w, int h, int size, uint16_t color, const 
   while (size > 1 && ru::length(value)*6*size > unsigned(w)) --size;
   text(x,y,size,color,value);
 }
+void speedGauge(float velocity,bool valid,bool force) {
+  const bool big=large();
+  const int x=tft.width()-43,top=big?80:46,bottom=big?266:196;
+  const int mid=(top+bottom)/2,half=(bottom-top)/2-2;
+  const float limited=valid?fmaxf(-2.0f,fminf(2.0f,velocity)):0;
+  const int level=lroundf(limited*half/2.0f);
+  static int previous=0;static bool previousValid=false;
+  if(!force&&previous==level&&previousValid==valid)return;
+  previous=level;previousValid=valid;
+  tft.fillRect(x-1,top-10,43,bottom-top+23,Background);
+  tft.drawRect(x,top,14,bottom-top+1,Foreground);
+  if(valid&&level>0)tft.fillRect(x+2,mid-level,10,level,Foreground);
+  if(valid&&level<0)tft.fillRect(x+2,mid+1,10,-level,Foreground);
+  for(int i=-2;i<=2;++i){const int y=mid-i*(bottom-top)/4;tft.drawFastHLine(x+14,y,4,Foreground);}
+  tft.drawFastHLine(x-2,mid,20,Foreground);
+  text(x+20,top-3,1,Foreground,"+2");
+  text(x+20,mid-3,1,Foreground,valid?"0":"?");
+  text(x+20,bottom-3,1,Foreground,"-2");
+  text(x,top-12,1,Foreground,"м/с");
+}
 void duration(char *out, size_t size, uint64_t ms) {
   const unsigned long seconds=ms/1000;
   snprintf(out,size,"%02lu:%02lu:%02lu",seconds/3600,(seconds/60)%60,seconds%60);
@@ -104,6 +124,7 @@ void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJourna
   if(!started)return;
   force=header(1,"ВАРИОМЕТР",force);
   const bool big=large(),fresh=f.fresh(now),ready=f.ready(now);
+  const int contentRight=tft.width()-50,secondColumn=big?144:100;
   char s[9][128] = {};
   if(ready) { snprintf(s[0],sizeof(s[0]),"%+.1f",f.velocity); snprintf(s[1],sizeof(s[1]),"%+.1f",f.average); }
   else { strcpy(s[0],fresh?"ЖДИТЕ":"---"); strcpy(s[1],"---"); }
@@ -119,15 +140,16 @@ void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJourna
     text(8,big?71:45,big?2:1,Foreground,"ВЕРТ. СКОРОСТЬ м/с");
     text(8,big?160:110,big?2:1,Foreground,"СРЕДНЯЯ м/с");
     text(8,big?211:155,1,Foreground,"ВЫСОТА QNH / м");
-    text(big?168:125,big?211:155,1,Foreground,"ОТНОСИТ. / м");
+    text(secondColumn,big?211:155,1,Foreground,"ОТНОСИТ. / м");
     text(8,big?313:235,1,Foreground,"ЧАСЫ (! = НУЖНА НАСТРОЙКА)");
     footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");
   }
-  const int x[9]={8,big?192:125,8,big?168:125,8,8,8,8,8};
+  const int x[9]={8,secondColumn,8,secondColumn,8,8,8,8,8};
   const int y[9]={big?99:62,big?157:108,big?231:173,big?231:173,big?278:213,big?335:253,big?48:28,big?389:274,big?421:287};
-  const int w[9]={tft.width()-16,big?120:110,big?144:110,big?144:110,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16};
+  const int w[9]={contentRight-8,contentRight-secondColumn,secondColumn-16,contentRight-secondColumn,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16};
   const int size[9]={big?5:4,big?3:2,big?3:2,big?3:2,big?2:1,big?2:1,1,1,1};
   for(int i=0;i<9;++i) field(i,x[i],y[i],w[i],size[i]*8,size[i],Foreground,s[i],force);
+  speedGauge(f.velocity,ready,force);
 }
 void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &clock,const char *notice,bool force) {
   if(!started)return;

@@ -13,5 +13,6 @@ constexpr int BATTERY_DEFAULT_CELLS = 1;
 constexpr int LOG_FLASH_SCK = 4;
 constexpr int LOG_FLASH_MOSI = 13;
 constexpr int LOG_FLASH_MISO = 36; // VP; input-only is suitable for MISO.
-constexpr int LOG_FLASH_CS = 5; // Pull up with 10k to 3V3, including at boot.
+constexpr int LOG_FLASH_CS = 2; // Boot strap: keep LOW/floating for serial flashing.
+constexpr int LOG_FLASH_RESET = 15; // Module RESET#/HOLD#: keep HIGH, do not pulse unknown IO3.
 constexpr unsigned LOG_FLASH_BYTES = 32u * 1024u * 1024u;

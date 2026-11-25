@@ -19,6 +19,24 @@ int main(){
   vario::Filter f;for(uint32_t t=0;t<=10000;t+=100)f.update(100000-t*0.01,t);
   screen::set(screen::Rtc,"2026-10-19 15:30:45");
   screen::drawVario(f,10000,true,journal,true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/vario.bmp");
+  // Scale grows up/down from zero, caps at 2 m/s, clears on stale input.
+  const int gx=320-43+5,gy=(80+266)/2;
+  f.velocity=1;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,gy-20)==0&&DisplayPanel::instance->pixel(gx,gy-70)==0xFFFF);
+  f.velocity=2;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,90)==0);
+  DisplayPanel::instance->save(".pio/ui/vario_climb.bmp");
+  f.velocity=5;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,90)==0);
+  f.velocity=-1;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,gy+20)==0&&DisplayPanel::instance->pixel(gx,gy-20)==0xFFFF);
+  f.velocity=-2;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,256)==0);
+  DisplayPanel::instance->save(".pio/ui/vario_sink.bmp");
+  f.velocity=0;screen::drawVario(f,10000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,gy-20)==0xFFFF&&DisplayPanel::instance->pixel(gx,gy+20)==0xFFFF);
+  f.velocity=2;screen::drawVario(f,50000,true,journal,false);
+  assert(DisplayPanel::instance->pixel(gx,90)==0xFFFF);
   compass::Heading heading;heading.update(0,100,10000);screen::drawCompass(heading,10000,true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/compass.bmp");
   buttons::Menu menu;menu.mode=buttons::Mode::List;
   auto draw=[&](const char *path){screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,battery,true);screen::drawBattery(battery);DisplayPanel::instance->save(path);};

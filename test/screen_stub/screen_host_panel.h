@@ -15,6 +15,7 @@ class DisplayPanel : public Adafruit_GFX {
   void drawPixel(int16_t x,int16_t y,uint16_t color)override{
     if(x<0||y<0||x>=_width||y>=_height){++clipped;return;}pixels[y*_width+x]=color;
   }
+  uint16_t pixel(int x,int y)const{return pixels[y*_width+x];}
   void checkLightTheme() const {
     size_t white=0,black=0;
     for(uint16_t color:pixels) {

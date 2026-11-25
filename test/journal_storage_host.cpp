@@ -21,9 +21,11 @@ int main(){
   assert(recovered.record(0).end==flightlog::End::PowerLoss&&recovered.record(0).durationMs==5000);
   assert(!recovered.active());
   assert(recovered.start(10000,1700000010,true,180,1013.25,200));
-  recovered.sample(11000,210,2,99000,3.9);assert(recovered.stop(12500));
+  recovered.sample(11000,210,2,99000,3.9);
+  recovered.sample(12000,205,-1.5,99000,3.9);assert(recovered.stop(12500));
   FlightJournal reopened;assert(reopened.begin());assert(reopened.count()==2);
   assert(reopened.record(0).id==2&&reopened.record(0).durationMs==2500&&reopened.record(0).maxAltitude==210);
+  assert(reopened.record(0).maxClimb==2&&reopened.record(0).minClimb==-1.5f);
   assert(reopened.record(0).end==flightlog::End::Manual&&reopened.record(1).end==flightlog::End::PowerLoss);
   assert(reopened.start(20000,0,false,180,1013,300));memoryStore.failWrites=true;
   reopened.sample(21000,310,1,99000,4);assert(!reopened.active()&&reopened.current().end==flightlog::End::IoError);
