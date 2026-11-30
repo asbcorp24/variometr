@@ -24,6 +24,9 @@ try {
   foreach ($taskName in @('vario','compass','battery','russian','calendar','flight_log')) {
     Invoke-HostTest $taskName @("test/${taskName}_host.cpp")
   }
+  python scripts/prepare_qmcp_host.py
+  if ($LASTEXITCODE -ne 0) { throw 'Extraction failed: qmcp' }
+  Invoke-HostTest 'qmcp' @('test/qmcp_host.cpp') @('-I','.pio')
   Invoke-HostTest 'devices' @('test/devices_host.cpp','src/rtc_clock.cpp','src/power_monitor.cpp') @('-I','test/device_stub')
   Invoke-HostTest 'journal_storage' @('test/journal_storage_host.cpp','src/flight_journal.cpp') @('-I','test/journal_stub')
   $taskFlashOutput = '.pio/external_flash_host.exe'

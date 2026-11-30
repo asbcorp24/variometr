@@ -10,7 +10,7 @@
 #include "flight_journal.h"
 #include "power_monitor.h"
 #include "hardware_config.h"
-
+#include <Adafruit_QMC5883P.h>
 constexpr uint8_t SDA_PIN = 21, SCL_PIN = 22, BUZZER_PIN = 14;
 constexpr bool SOUND_ENABLED_ON_BOOT = true;
 constexpr uint8_t HMC_SDA_PIN = 16, HMC_SCL_PIN = 17;
@@ -27,6 +27,9 @@ bool hmcReady = false;
 constexpr uint8_t HMC_ADDRESS = 0x1E;
 bool qmcReady = false;
 constexpr uint8_t QMC_ADDRESS = 0x0D;
+bool qmcPReady = false;
+constexpr uint8_t QMCP_ADDRESS = 0x2C;
+Adafruit_QMC5883P qmcP;
 int soundStep = -1;
 uint32_t soundTime = 0, sampleTime = 0;
 vario::Filter flight;
@@ -203,7 +206,36 @@ void printMotion() {
   screen::set(screen::Accel, "%d %d %d", values[3], values[4], values[5]);
   screen::set(screen::Gyro, "%d %d %d", values[0], values[1], values[2]);
 }
-
+void printQmc() {
+  uint8_t status = 0, data[6];
+  if (!readBytes(QMC_ADDRESS, 0x06, &status, 1, magnetWire)) {
+    Serial.println("QMC5883L status read failed");
+    return;
+  }
+  if (!(status & 0x07)) {
+    Serial.println("QMC5883L: waiting for fresh magnetic data");
+    return;
+  }
+  // Read all XYZ bytes to clear DRDY/DOR; overflow clears when the field returns in range.
+  if (!readBytes(QMC_ADDRESS, 0x00, data, sizeof(data), magnetWire)) {
+    Serial.println("QMC5883L data read failed");
+    return;
+  }
+  if (status & 0x02) {
+    Serial.println("QMC5883L overflow: move away from magnets and steel");
+    screen::set(screen::Magnetic, "QMC ПЕРЕПОЛНЕНИЕ");
+    return;
+  }
+  int values[3];
+  for (size_t i = 0; i < 3; ++i) {
+    const uint16_t raw = uint16_t(data[2 * i]) | (uint16_t(data[2 * i + 1]) << 8);
+    values[i] = raw >= 0x8000 ? int(raw) - 65536 : int(raw);
+  }
+  Serial.printf("QMC5883L raw: magnetic XYZ=[%d, %d, %d]%s\n",
+                values[0], values[1], values[2],
+                (status & 0x04) ? " (older samples skipped by 1 Hz diagnostics)" : "");
+  screen::set(screen::Magnetic, "%d %d %d", values[0], values[1], values[2]);
+}
 bool detectQmc() {
   magnetWire.beginTransmission(QMC_ADDRESS);
   if (magnetWire.endTransmission() != 0) return false;
@@ -240,35 +272,108 @@ bool detectQmc() {
   return true;
 }
 
-void printQmc() {
-  uint8_t status = 0, data[6];
-  if (!readBytes(QMC_ADDRESS, 0x06, &status, 1, magnetWire)) {
-    Serial.println("QMC5883L status read failed");
-    return;
+bool detectQmcP() {
+  qmcPReady = false;
+  magnetWire.beginTransmission(QMCP_ADDRESS);
+  if (magnetWire.endTransmission() != 0) return false;
+  uint8_t id = 0;
+  if (!readBytes(QMCP_ADDRESS, 0x00, &id, 1, magnetWire)) {
+    Serial.println("QMC5883P: chip ID read failed");
+    return false;
   }
-  if (!(status & 0x07)) {
-    Serial.println("QMC5883L: waiting for fresh magnetic data");
-    return;
+  Serial.printf(
+    "QMC5883P candidate at 0x2C: CHIP_ID=0x%02X (expected 0x80)\n",
+    id
+  );
+
+  if (id != 0x80) {
+    Serial.println("Unknown chip at 0x2C; configuration skipped");
+    return false;
   }
-  // Read all XYZ bytes to clear DRDY/DOR; overflow clears when the field returns in range.
-  if (!readBytes(QMC_ADDRESS, 0x00, data, sizeof(data), magnetWire)) {
-    Serial.println("QMC5883L data read failed");
-    return;
+
+  if (!qmcP.begin(QMCP_ADDRESS, &magnetWire)) {
+    Serial.println("QMC5883P: begin failed");
+    return false;
   }
-  if (status & 0x02) {
-    Serial.println("QMC5883L overflow: move away from magnets and steel");
-    screen::set(screen::Magnetic, "QMC ПЕРЕПОЛНЕНИЕ");
-    return;
+  // Настраиваем датчик в остановленном состоянии.
+  qmcP.setMode(QMC5883P_MODE_SUSPEND);
+  qmcP.setODR(QMC5883P_ODR_50HZ);
+  qmcP.setOSR(QMC5883P_OSR_8);
+  qmcP.setDSR(QMC5883P_DSR_1);
+  qmcP.setRange(QMC5883P_RANGE_8G);
+  qmcP.setSetResetMode(QMC5883P_SETRESET_ON);
+  qmcP.setMode(QMC5883P_MODE_CONTINUOUS);
+  delay(30);
+  // Проверяем чтение регистров и применённые настройки.
+  uint8_t config[2] = {};
+  if (!readBytes(QMCP_ADDRESS, QMC5883P_REG_CONTROL1,
+                 config, sizeof(config), magnetWire)) {
+    Serial.println("QMC5883P: configuration read failed");
+    return false;
   }
-  int values[3];
-  for (size_t i = 0; i < 3; ++i) {
-    const uint16_t raw = uint16_t(data[2 * i]) | (uint16_t(data[2 * i + 1]) << 8);
-    values[i] = raw >= 0x8000 ? int(raw) - 65536 : int(raw);
+  Serial.printf("QMC5883P: CTRL1=0x%02X CTRL2=0x%02X\n",
+                config[0], config[1]);
+  // Verify the same successful burst read: CTRL1 = continuous/50Hz/OSR8/DSR1,
+  // CTRL2 low nibble = +/-8G with set/reset enabled. Do not trust a getter
+  // that cannot report an I2C failure (zero can look like a valid setting).
+  if (config[0] != 0x07 || (config[1] & 0xCF) != 0x08) {
+    Serial.println("QMC5883P: configuration verification failed");
+    return false;
   }
-  Serial.printf("QMC5883L raw: magnetic XYZ=[%d, %d, %d]%s\n",
-                values[0], values[1], values[2],
-                (status & 0x04) ? " (older samples skipped by 1 Hz diagnostics)" : "");
-  screen::set(screen::Magnetic, "%d %d %d", values[0], values[1], values[2]);
+  qmcPReady = true;
+  Serial.println("QMC5883P initialized: 0x2C, 50 Hz, +/-8 G");
+  return true;
+}
+
+enum class QmcPRead {
+  NoData,
+  Ok,
+  Overflow,
+  Error
+};
+
+QmcPRead readQmcP(int16_t &x, int16_t &y, int16_t &z) {
+  if (!qmcPReady) return QmcPRead::Error;
+  uint8_t status = 0;
+  if (!readBytes(QMCP_ADDRESS, QMC5883P_REG_STATUS,
+                 &status, 1, magnetWire)) {
+    return QmcPRead::Error;
+  }
+  const bool overflow = (status & 0x02) != 0;
+  if (!(status & 0x01) && !overflow) {
+    return QmcPRead::NoData;
+  }
+  // Читаем весь блок XYZ, в том числе при переполнении.
+  if (!qmcP.getRawMagnetic(&x, &y, &z)) {
+    return QmcPRead::Error;
+  }
+  if (overflow) return QmcPRead::Overflow;
+  return QmcPRead::Ok;
+}
+
+void printQmcP() {
+  int16_t x = 0, y = 0, z = 0;
+  const QmcPRead result = readQmcP(x, y, z);
+  switch (result) {
+    case QmcPRead::Ok:
+      Serial.printf("QMC5883P raw: magnetic XYZ=[%d, %d, %d]\n",
+                    int(x), int(y), int(z));
+      screen::set(screen::Magnetic, "%d %d %d",
+                  int(x), int(y), int(z));
+      break;
+    case QmcPRead::NoData:
+      Serial.println("QMC5883P: waiting for fresh magnetic data");
+      screen::set(screen::Magnetic, "ОЖИДАНИЕ ДАННЫХ");
+      break;
+    case QmcPRead::Overflow:
+      Serial.println("QMC5883P: overflow; move away from magnets");
+      screen::set(screen::Magnetic, "QMCP ПЕРЕПОЛНЕНИЕ");
+      break;
+    case QmcPRead::Error:
+      Serial.println("QMC5883P: I2C read failed");
+      screen::set(screen::Magnetic, "ОШИБКА I2C");
+      break;
+  }
 }
 
 void detectMagnetometer() {
@@ -276,14 +381,16 @@ void detectMagnetometer() {
   screen::set(screen::Magnetic, "НЕ НАСТРОЕН");
   hmcReady = false;
   qmcReady = false;
+  qmcPReady = false;
   if (!magnetBusReady) {
     Serial.println("Magnetometer skipped: second I2C bus failed to start");
     return;
   }
+  if (detectQmcP()) return;
   if (detectQmc()) return;
   magnetWire.beginTransmission(HMC_ADDRESS);
   if (magnetWire.endTransmission() != 0) {
-    Serial.println("No supported magnetometer initialized (QMC=0x0D, HMC=0x1E); SDA=16 SCL=17");
+    Serial.println("No supported magnetometer initialized (QMCP=0x2C, QMC=0x0D, HMC=0x1E); SDA=16 SCL=17");
     return;
   }
   uint8_t id[3];
@@ -315,7 +422,11 @@ void detectMagnetometer() {
 }
 
 void printMagnetometer() {
-  screen::set(screen::Magnetic, (qmcReady || hmcReady) ? "НЕТ ДАННЫХ" : "НЕ НАСТРОЕН");
+  screen::set(screen::Magnetic,(qmcPReady || qmcReady || hmcReady)? "НЕТ ДАННЫХ": "НЕ НАСТРОЕН");
+  if (qmcPReady) {
+    printQmcP();
+    return;
+  }
   if (qmcReady) {
     printQmc();
     return;
@@ -359,7 +470,23 @@ void printMagnetometer() {
 void compassTick(uint32_t now) {
   if (currentPage != 1 || uint32_t(now - compassTime) < 100) return;
   compassTime = now;
-  if (soundStep >= 0 || (!qmcReady && !hmcReady)) { magneticHeading.invalidate(); return; }
+  if (soundStep >= 0 || (!qmcPReady && !qmcReady && !hmcReady)) {
+    magneticHeading.invalidate();
+    return;
+  }
+  if (qmcPReady) {
+    int16_t x = 0, y = 0, z = 0;
+    const QmcPRead result = readQmcP(x, y, z);
+    if (result == QmcPRead::Ok) {
+      magneticHeading.update(x, y, millis());
+    } else if (result != QmcPRead::NoData) {
+      magneticHeading.invalidate();
+    }
+    // При отсутствии нового измерения старый курс
+    // устаревает по существующей логике Heading.
+    return;
+  }
+  // Далее существующая обработка QMC5883L / HMC5883L.
   uint8_t status = 0, data[6];
   const uint8_t address = qmcReady ? QMC_ADDRESS : HMC_ADDRESS;
   if (!readBytes(address, qmcReady ? 0x06 : 0x09, &status, 1, magnetWire)) {
@@ -745,7 +872,7 @@ void loop() {
     }
   }
   screen::set(screen::State, "%s / %s", streaming ? "ПОРТ ВКЛ" : "ПОРТ ВЫКЛ",
-              soundStep >= 0 ? "ТЕСТ ЗВУКА" : (qmcReady ? "QMC5883L" : hmcReady ? "HMC5883L" : "НЕТ МАГНИТОМЕТРА"));
+              soundStep >= 0 ? "ТЕСТ ЗВУКА" : (qmcPReady ? "QMC5883P" : qmcReady ? "QMC5883L" : hmcReady ? "HMC5883L" : "НЕТ МАГНИТОМЕТРА"));
   if (millis() - displayTime >= 200) { displayTime = millis(); drawCurrent(); }
   delay(2);
 }
