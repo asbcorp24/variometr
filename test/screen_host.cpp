@@ -47,6 +47,12 @@ int main(){
   screen::drawJournal(journal,0,clock,"ЗАПИСЬ ПОЛЁТА НАЧАТА",false);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal_updated.bmp");
   menu.mode=buttons::Mode::Timezone;menu.draft=330;draw(".pio/ui/timezone.bmp");
   menu.mode=buttons::Mode::BatteryCells;menu.draft=1;draw(".pio/ui/battery.bmp");
+  battery.update(0x0011,49920,25600,10000);
+  menu.mode=buttons::Mode::BatteryCells;draw(".pio/ui/battery_max17048.bmp");
+  assert(std::fabs(battery.percent-75)<0.01f&&battery.gaugePercent==100);
+  battery.update(0x0011,47360,25600,11000);
+  screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,battery,false);
+  screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/battery_max17048_discharge.bmp");
   menu.mode=buttons::Mode::ConfirmFlight;draw(".pio/ui/flight_confirm.bmp");
   menu.mode=buttons::Mode::ConfirmClearLogs;draw(".pio/ui/clear_logs.bmp");
   screen::draw(true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/diagnostics.bmp");

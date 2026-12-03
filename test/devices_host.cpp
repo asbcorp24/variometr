@@ -44,5 +44,14 @@ int main(){
   power.read(state,2);assert(state.mode==battery::Mode::Error&&Wire.regs[1][0]==0xf0&&Wire.writes==1);
   power.read(state,2);assert(state.mode==battery::Mode::Measured);
   Wire.failRead=true;power.read(state,2);assert(state.mode==battery::Mode::Error);
+  Wire=TwoWire{};PowerMonitor legacy;
+  Wire.present[0x36]=true;Wire.regs[8][0]=0;Wire.regs[8][1]=0x11;
+  Wire.regs[2][0]=0xc3;Wire.regs[2][1]=0; // 3.9 V.
+  Wire.regs[2][2]=100;Wire.regs[2][3]=0; // Gauge stuck at 100%.
+  legacy.read(state,1);
+  assert(state.source==battery::Source::MAX17048&&state.gaugePercent==100&&std::fabs(state.percent-75)<0.01f);
+  Wire.regs[2][0]=0xb9; // 3.7 V.
+  legacy.read(state,1);assert(state.gaugePercent==100&&std::fabs(state.percent-40)<0.01f);
+  Wire.present[0x36]=false;legacy.read(state,1);assert(state.mode==battery::Mode::Error&&std::isnan(state.percent));
   std::puts("PASS: RTC/UTC; INA228 identity, voltage, R015 signed current, both ADC ranges, zero current, disconnect/recovery");
 }

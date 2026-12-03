@@ -91,13 +91,12 @@ void set(Row row,const char *format,...) {
 void drawBattery(const battery::State &state) {
   if(!started) return;
   const bool bad=state.mode==battery::Mode::Error;
-  const bool demo=state.mode==battery::Mode::Demo;
-  const bool known=state.mode==battery::Mode::Measured || demo;
+  const bool known=state.mode==battery::Mode::Measured && std::isfinite(state.percent);
   char percent[20],detail[32],signature[80];
   if(known) snprintf(percent,sizeof(percent),"%s%d%%",state.estimated?"~":"",int(state.percent+0.5f));
   else strcpy(percent,"--%");
   if(bad) strcpy(detail,"ОШИБКА");
-  else if(demo) strcpy(detail,"ДЕМО");
+  else if(!std::isfinite(state.voltage)) strcpy(detail,"НЕТ ДАННЫХ");
   else snprintf(detail,sizeof(detail),"%.2f В",state.voltage);
   snprintf(signature,sizeof(signature),"%s %s",percent,detail);
   if(strcmp(signature,batteryPrevious)==0) return;
@@ -202,6 +201,9 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
   snprintf(signature,sizeof(signature),"%d/%d/%.2f/%d/%d/%d/%d/%d/%d/%d/%d/%u/%u/%u/%d/%d/%.2f/%s",int(menu.mode),menu.selected,menu.draft,menu.confirm,
       menu.date.year,menu.date.month,menu.date.day,menu.date.hour,menu.date.minute,menu.date.second,menu.dateField,
       unsigned(journal.revision()),unsigned(journalIndex),unsigned(journal.current().durationMs/1000),sound,testRunning,battery.voltage,notice);
+  const size_t used=strlen(signature);
+  snprintf(signature+used,sizeof(signature)-used,"/%d/%.1f/%.1f/%.3f",int(battery.source),
+           battery.percent,battery.gaugePercent,battery.currentAmps);
   if(page!=2)force=true;
   if(!force&&strcmp(signature,menuPrevious)==0)return;
   const char *title=menu.mode==buttons::Mode::Clock?"ДАТА И ВРЕМЯ":"НАСТРОЙКИ";
@@ -267,6 +269,12 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
       text(8,top+158,1,Foreground,value);
       snprintf(value,sizeof(value),"ЁМКОСТЬ: %u мАч",BATTERY_CAPACITY_MAH);
       text(8,top+180,1,Foreground,value);
+      snprintf(value,sizeof(value),"ДАТЧИК: %s",battery::sourceName(battery.source));
+      text(8,top+202,1,Foreground,value);
+      if(battery.source==battery::Source::MAX17048&&std::isfinite(battery.gaugePercent)) {
+        snprintf(value,sizeof(value),"SOC ДАТЧИКА: %.1f%%",battery.gaugePercent);
+        text(8,top+218,1,Foreground,value);
+      }
     }
   }
   if(notice&&notice[0])text(8,tft.height()-33,1,Foreground,notice);

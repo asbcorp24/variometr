@@ -73,11 +73,16 @@ void batteryTick(uint32_t now, bool force = false) {
   if (!force && uint32_t(now - batteryTime) < 1000) return;
   batteryTime = now;
   const auto previous = batteryState.mode;
+  const auto previousSource = batteryState.source;
+  static uint32_t lastBatteryLog = 0;
   powerMonitor.read(batteryState, batteryCells);
-  if (force || previous != batteryState.mode)
-    Serial.printf("Battery: mode=%u voltage=%.3fV percent=%.1f%s current=%.3fA cells=%d\n",
-      unsigned(batteryState.mode), batteryState.voltage, batteryState.percent,
-      batteryState.estimated ? " estimated" : "", batteryState.currentAmps, batteryCells);
+  if (force || previous != batteryState.mode || previousSource != batteryState.source ||
+      (streaming && uint32_t(now-lastBatteryLog)>=10000)) {
+    lastBatteryLog = now;
+    Serial.printf("Battery: source=%s mode=%u voltage=%.3fV percent=%.1f estimated current=%.3fA cells=%d rawGaugeSOC=%.1f\n",
+      battery::sourceName(batteryState.source), unsigned(batteryState.mode), batteryState.voltage,
+      batteryState.percent, batteryState.currentAmps, batteryCells, batteryState.gaugePercent);
+  }
 }
 bool writeRegister(uint8_t address, uint8_t reg, uint8_t value, TwoWire &bus = Wire) {
   bus.beginTransmission(address);
