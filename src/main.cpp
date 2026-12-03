@@ -40,9 +40,9 @@ uint8_t currentPage = 0; // 0 variometer, 1 compass, 2 diagnostics, 3 flight jou
 compass::Heading magneticHeading;
 uint32_t compassTime = 0;
 uint8_t baroAddress = 0;
-uint32_t baroTime = 0, displayTime = 0, audioPhase = 0;
+uint32_t baroTime = 0, displayTime = 0;
 uint32_t playingFrequency = 0;
-vario::Sound audioMode = vario::Sound::Silent;
+vario::SoundSequencer audioSequence;
 float currentPressure = NAN, currentTemperature = NAN;
 // BACK/UP use internal pullups; DOWN/OK require external 10k pullups to 3V3.
 constexpr uint8_t buttonPins[4] = {32, 33, 34, 35};
@@ -527,7 +527,7 @@ void printRtc(bool log = true) {
 }
 void stopSound() {
   playingFrequency = 0;
-  audioMode = vario::Sound::Silent;
+  audioSequence.reset();
   if (pwmAttached) {
     ledcWriteTone(0, 0);
     ledcDetachPin(BUZZER_PIN);
@@ -584,7 +584,7 @@ void help() {
   Serial.println("b=short buzzer test (mutes vario); scan/detect/test reset the filter.");
   Serial.println("Climb sound: >=+0.2m/s (off <=+0.1); sink <=-2; alarm <=-10.");
   Serial.println("Compass: uncalibrated XY heading, keep sensor level; no tilt compensation.");
-  Serial.println("Flight recorder: start/stop in menu; CSV in internal LittleFS; no horizontal speed/GPS.");
+  Serial.println("Flight recorder: start/stop in menu; CSV in external W25Q256 LittleFS; no horizontal speed/GPS.");
   Serial.println("RTC is stored as UTC after explicit on-device clock setup. Timezone does not alter flight durations.");
 }
 
@@ -622,10 +622,8 @@ void updateBarometer(uint32_t now) {
 
 void varioSoundTick(uint32_t now) {
   if (soundStep >= 0) return;
-  vario::Sound next = audioEnabled && flight.ready(now)
-      ? vario::soundMode(flight.velocity, audioMode) : vario::Sound::Silent;
-  if (next != audioMode) { audioMode = next; audioPhase = now; }
-  const uint32_t frequency = vario::tone(flight.velocity, audioMode, now - audioPhase);
+  const uint32_t frequency = audioSequence.update(flight.velocity,
+                                                  audioEnabled && flight.ready(now), now);
   if (frequency == playingFrequency) return;
   if (!pwmAttached && frequency) {
     pwmAttached = ledcSetup(0, frequency, 8) > 0;

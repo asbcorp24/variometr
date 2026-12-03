@@ -103,12 +103,60 @@ inline Sound soundMode(double speed, Sound previous) {
   if (speed >= 0.2 || (previous == Sound::Climb && speed > 0.1)) return Sound::Climb;
   return Sound::Silent;
 }
-inline uint32_t tone(double speed, Sound mode, uint32_t phaseMs) {
-  if (mode == Sound::Alarm) return (phaseMs / 180) % 2 ? 1800 : 700;
-  if (mode == Sound::Sink) return 350;
-  if (mode != Sound::Climb) return 0;
-  const double v = speed < 0 ? 0 : speed > 10 ? 10 : speed;
-  const uint32_t period = static_cast<uint32_t>(750 - v * 60);
-  return phaseMs % period < period / 2 ? static_cast<uint32_t>(800 + v * 100) : 0;
+struct SoundPattern {
+  uint32_t frequency, periodMs, onMs;
+  SoundPattern(uint32_t hz=0, uint32_t period=0, uint32_t on=0)
+      : frequency(hz), periodMs(period), onMs(on) {}
+};
+inline SoundPattern soundPattern(double speed, Sound mode) {
+  if (!std::isfinite(speed) || mode == Sound::Silent) return {};
+  if (mode == Sound::Alarm) return {700, 360, 360};
+  if (mode == Sound::Sink) {
+    const double v = std::fmax(2.0, std::fmin(10.0, -speed));
+    const double fraction = (v - 2.0) / 8.0;
+    const uint32_t period = std::lround(800 - fraction * 500);
+    return {uint32_t(std::lround(450 - fraction * 200)), period, period / 2};
+  }
+  // Distinct pitch and cadence changes in the usual 0.2..2 m/s climb range.
+  static const double speeds[] = {0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0};
+  static const uint32_t pitches[] = {880, 1100, 1400, 1700, 2000, 2300, 2700, 3200};
+  static const uint32_t periods[] = {900, 700, 500, 360, 260, 220, 180, 140};
+  // Quantize to 0.1 m/s to avoid pitch flutter from small pressure fluctuations.
+  const double v = std::fmax(0.2, std::fmin(10.0, std::round(speed * 10.0) / 10.0));
+  for (unsigned i = 1; i < 8; ++i) {
+    if (v > speeds[i]) continue;
+    const double f = (v - speeds[i-1]) / (speeds[i] - speeds[i-1]);
+    const uint32_t hz = std::lround(pitches[i-1] + f * (double(pitches[i]) - pitches[i-1]));
+    const uint32_t ms = std::lround(periods[i-1] + f * (double(periods[i]) - periods[i-1]));
+    return {hz, ms, ms * 45 / 100};
+  }
+  return {3200, 140, 63};
 }
+inline uint32_t patternTone(const SoundPattern &p, Sound mode, uint32_t phaseMs) {
+  if (!p.periodMs) return 0;
+  const uint32_t phase = phaseMs % p.periodMs;
+  if (mode == Sound::Alarm) return phase < 180 ? 700 : 1800;
+  return phase < p.onMs ? p.frequency : 0;
+}
+inline uint32_t tone(double speed, Sound mode, uint32_t phaseMs) {
+  return patternTone(soundPattern(speed, mode), mode, phaseMs);
+}
+// Latch pitch and cadence at note boundaries. Never modulo an old elapsed time
+// by a newly changing period, and never retune an already sounding note.
+class SoundSequencer {
+ public:
+  Sound mode = Sound::Silent;
+  void reset() { mode = Sound::Silent; pattern_ = {}; }
+  uint32_t update(double speed, bool enabled, uint32_t now) {
+    const Sound next = enabled ? soundMode(speed, mode) : Sound::Silent;
+    if (next == Sound::Silent) { reset(); return 0; }
+    if (next != mode || uint32_t(now - started_) >= pattern_.periodMs) {
+      mode = next; started_ = now; pattern_ = soundPattern(speed, mode);
+    }
+    return patternTone(pattern_, mode, uint32_t(now - started_));
+  }
+ private:
+  uint32_t started_ = 0;
+  SoundPattern pattern_;
+};
 }

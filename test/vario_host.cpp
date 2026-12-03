@@ -78,8 +78,8 @@ int main() {
   assert(vario::soundMode(-9.6, Sound::Alarm) == Sound::Alarm);
   assert(vario::soundMode(-9.4, Sound::Alarm) == Sound::Sink);
   assert(vario::soundMode(NAN, Sound::Climb) == Sound::Silent);
-  assert(vario::tone(2, Sound::Climb, 0) == 1000);
-  assert(vario::tone(2, Sound::Climb, 400) == 0);
+  assert(vario::tone(2, Sound::Climb, 0) == 2000);
+  assert(vario::tone(2, Sound::Climb, 150) == 0);
   assert(vario::tone(-12, Sound::Alarm, 0) != vario::tone(-12, Sound::Alarm, 180));
   std::puts("PASS: stationary, noise, climb/sink, QNH, invalid input, gaps, timer wrap, jitter, moving average, audio thresholds");
 }
