@@ -21,7 +21,7 @@ try {
     & "./$taskOutput"
     if ($LASTEXITCODE -ne 0) { throw "Test failed: $Name" }
   }
-  foreach ($taskName in @('vario','audio','compass','battery','russian','calendar','flight_log')) {
+  foreach ($taskName in @('vario','autostart','audio','compass','battery','russian','calendar','flight_log')) {
     Invoke-HostTest $taskName @("test/${taskName}_host.cpp")
   }
   python scripts/prepare_qmcp_host.py

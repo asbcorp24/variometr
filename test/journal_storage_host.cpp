@@ -1,4 +1,5 @@
 #include "flight_journal.h"
+#include "flight_autostart.h"
 #include "LittleFS.h"
 #include "Arduino.h"
 #include <cassert>
@@ -60,5 +61,22 @@ int main(){
   FlightJournal dirtyHigh;assert(!dirtyHigh.begin()&&memoryStore.formats==0);
   assert(highestPartitionRead>16u*1024u*1024u); // Upper half must be checked before auto-format.
   partitionDirtyOffset=SIZE_MAX;FlightJournal fresh;assert(fresh.begin()&&memoryStore.formats==1);
+  memoryStore=MemoryStore{};FlightJournal automatic;assert(automatic.begin());
+  flightlog::AutoStart trigger;
+  for(unsigned i=0;i<4;++i){
+    const float heights[]={100,104,105,110},speeds[]={0,2,2,3};
+    uint32_t now=1000+i*1000;
+    if(trigger.update(true,heights[i],speeds[i],automatic.active(),now)){
+      trigger.attempted(now);assert(automatic.start(now,0,false,180,1013,heights[i]));
+    }
+    automatic.sample(now,heights[i],speeds[i],100000,3.9);
+    if(i<2)assert(automatic.count()==0);
+  }
+  assert(automatic.count()==1&&automatic.active());
+  assert(automatic.stop(4500));trigger.stopped();
+  FlightJournal savedAuto;assert(savedAuto.begin()&&savedAuto.count()==1);
+  assert(savedAuto.record(0).startAltitude==105&&savedAuto.record(0).durationMs==1500);
+  assert(savedAuto.record(0).maxAltitude==110&&savedAuto.record(0).maxClimb==3);
+  assert(!trigger.update(true,120,3,false,4600));
   std::puts("PASS: actual journal file I/O, reboot recovery, power loss, numbering, capacity, write failure, full storage, non-destructive mount, confirmed clear, partial remove failure, unrelated files preserved, nonblank upper 16 MiB protected");
 }

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include "rtc_clock.h"
 #include "flight_journal.h"
+#include "flight_autostart.h"
 #include "power_monitor.h"
 #include "hardware_config.h"
 #include <Adafruit_QMC5883P.h>
@@ -58,6 +59,7 @@ battery::State batteryState;
 uint32_t batteryTime = 0;
 DeviceClock deviceClock;
 FlightJournal journal;
+flightlog::AutoStart autoStart;
 PowerMonitor powerMonitor;
 int batteryCells = BATTERY_DEFAULT_CELLS;
 size_t journalIndex = 0;
@@ -594,7 +596,7 @@ void help() {
   Serial.println("b=short buzzer test (mutes vario); scan/detect/test reset the filter.");
   Serial.println("Climb sound: >=+0.2m/s (off <=+0.1); sink <=-2; alarm <=-10.");
   Serial.println("Compass: uncalibrated XY heading, keep sensor level; no tilt compensation.");
-  Serial.println("Flight recorder: start/stop in menu; CSV in external W25Q256 LittleFS; no horizontal speed/GPS.");
+  Serial.println("Flight recorder: auto-start at |v|>=2m/s AND |height change|>=5m; GPIO5 stops; menu also available; CSV in external W25Q256 LittleFS; no horizontal speed/GPS.");
   Serial.println("RTC is stored as UTC after explicit on-device clock setup. Timezone does not alter flight durations.");
 }
 
@@ -626,6 +628,17 @@ void updateBarometer(uint32_t now) {
   if (!isfinite(currentTemperature)) currentPressure = NAN;
   if (!flight.update(currentPressure, millis())) screen::set(screen::Baro, "НЕТ ДАННЫХ");
   else screen::set(screen::Baro, "%.2fгПа %.1fC", currentPressure / 100, currentTemperature);
+  const uint32_t sampledAt=millis();
+  if(autoStart.update(soundStep<0&&flight.ready(sampledAt),flight.height,flight.velocity,
+                      journal.active(),sampledAt)&&journal.ready()){
+    autoStart.attempted(sampledAt);
+    if(journal.start(sampledAt,deviceClock.utc(sampledAt),deviceClock.trusted(sampledAt),
+                     deviceClock.zoneMinutes,flight.qnh,flight.height)){
+      journalIndex=0;
+      strcpy(menuNotice,"АВТОЗАПИСЬ ПОЛЁТА НАЧАТА");
+      Serial.printf("Flight auto-start: altitude=%.1fm speed=%+.2fm/s\n",flight.height,flight.velocity);
+    }else Serial.printf("Flight auto-start failed: %s\n",journal.error());
+  }
   journal.sample(millis(), flight.ready(millis()) ? flight.height : NAN,
                  flight.ready(millis()) ? flight.velocity : NAN, currentPressure, batteryState.voltage);
 }
@@ -737,6 +750,7 @@ void buttonsTick() {
       case buttons::Action::StopFlight: {
         if (!journal.active()) break;
         const bool ok=journal.stop(millis());
+        autoStart.stopped();
         if(geometryRotation>=0){geometryRotation=-1;screen::endGeometryTest();}
         menu.close();currentPage=buttons::JournalPage;journalIndex=0;
         strcpy(menuNotice,ok?"ПОЛЁТ СОХРАНЁН":"ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ");
@@ -816,6 +830,7 @@ void buttonsTick() {
       case buttons::Action::ToggleFlight:
         if (journal.active()) {
           const bool ok = journal.stop(millis());
+          autoStart.stopped();
           strcpy(menuNotice,ok?"ПОЛЁТ СОХРАНЁН":"ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ");
           menu.finishFlightDialog(); journalIndex = 0;
         } else if (!flight.ready(millis())) strcpy(menuNotice,"ДОЖДИТЕСЬ ДАННЫХ БАРОМЕТРА");
