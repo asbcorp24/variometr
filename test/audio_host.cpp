@@ -4,6 +4,11 @@
 #include <initializer_list>
 using namespace vario;
 int main() {
+  Volume volume;assert(volume.level==10&&volume.duty()==511&&!volume.step(1));
+  uint16_t last=volume.duty();
+  for(int i=9;i>=0;--i){assert(volume.step(-1)&&volume.level==i&&volume.duty()<last);last=volume.duty();}
+  assert(volume.duty()==0&&!volume.step(-1));
+  for(int i=0;i<10;++i)assert(volume.step(1));
   // Audible mapping: faster climb means higher pitch and shorter cycle.
   uint32_t hz=0,period=10000;
   for(double v:{0.2,0.5,1.0,1.5,2.0,3.0,5.0,10.0}) {

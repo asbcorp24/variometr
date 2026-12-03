@@ -103,6 +103,22 @@ inline Sound soundMode(double speed, Sound previous) {
   if (speed >= 0.2 || (previous == Sound::Climb && speed > 0.1)) return Sound::Climb;
   return Sound::Silent;
 }
+struct Volume {
+  uint8_t level = 10;
+  bool step(int direction) {
+    int next=int(level)+direction;
+    if(next<0)next=0;
+    if(next>10)next=10;
+    if(next==level)return false;
+    level=uint8_t(next);return true;
+  }
+  uint16_t duty() const {
+    // ledcWriteTone in Arduino ESP32 2.x configures 10-bit PWM. 50% is
+    // maximum AC drive; lower pulse widths reduce a passive buzzer's output.
+    static const uint16_t widths[]={0,8,16,24,40,64,96,144,208,320,511};
+    return widths[level<=10?level:10];
+  }
+};
 struct SoundPattern {
   uint32_t frequency, periodMs, onMs;
   SoundPattern(uint32_t hz=0, uint32_t period=0, uint32_t on=0)

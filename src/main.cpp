@@ -36,6 +36,9 @@ vario::Filter flight;
 Preferences settings;
 bool settingsReady = false;
 bool audioEnabled = SOUND_ENABLED_ON_BOOT;
+vario::Volume audioVolume;
+bool volumeDirty = false;
+uint32_t volumeChangedAt = 0;
 uint8_t currentPage = 0; // 0 variometer, 1 compass, 2 diagnostics, 3 flight journal.
 compass::Heading magneticHeading;
 uint32_t compassTime = 0;
@@ -579,6 +582,7 @@ void help() {
   Serial.println("Buttons: BACK=32 UP=33 DOWN=34 OK=35 STOP=5, active LOW; 34/35 need 10k to 3V3.");
   Serial.println("BACK: page/cancel, hold BACK: sound; OK: select/settings, hold OK: settings.");
   Serial.println("STOP GPIO5: save and finish active flight from any screen; no confirmation.");
+  Serial.println("Main screen UP/DOWN: volume 0..100%, saved after 1 second. Menu: normal navigation.");
   Serial.println("UP/DOWN: select/change, hold repeats. Menu zero requires YES + OK.");
   Serial.printf("\nVARIOMETER: barometer 10 Hz, display 5 Hz, sound %s.\n",
                 audioEnabled ? "ON" : "MUTED");
@@ -602,7 +606,7 @@ void drawCurrent(bool force = false) {
   else if (currentPage == 1) screen::drawCompass(magneticHeading, millis(), force);
   else if (currentPage == 2) screen::draw(force);
   else if (currentPage == buttons::JournalPage) screen::drawJournal(journal, journalIndex, deviceClock, menuNotice, force);
-  else screen::drawVario(flight, millis(), audioEnabled, journal, force);
+  else screen::drawVario(flight, millis(), audioEnabled && audioVolume.level>0, journal, force, audioVolume.level);
   screen::drawBattery(batteryState);
 }
 
@@ -629,14 +633,19 @@ void updateBarometer(uint32_t now) {
 void varioSoundTick(uint32_t now) {
   if (soundStep >= 0) return;
   const uint32_t frequency = audioSequence.update(flight.velocity,
-                                                  audioEnabled && flight.ready(now), now);
-  if (frequency == playingFrequency) return;
+                                                  audioEnabled && audioVolume.level>0 && flight.ready(now), now);
+  static int appliedVolume=-1;
+  if (frequency == playingFrequency && appliedVolume==audioVolume.level) return;
   if (!pwmAttached && frequency) {
     pwmAttached = ledcSetup(0, frequency, 8) > 0;
     if (pwmAttached) ledcAttachPin(BUZZER_PIN, 0);
     else { audioEnabled = false; Serial.println("Audio initialization failed"); return; }
   }
-  if (pwmAttached) ledcWriteTone(0, frequency);
+  if(pwmAttached){
+    if(frequency!=playingFrequency)ledcWriteTone(0,frequency);
+    if(frequency)ledcWrite(0,audioVolume.duty());
+  }
+  appliedVolume=audioVolume.level;
   playingFrequency = frequency;
 }
 
@@ -723,7 +732,7 @@ void buttonsTick() {
     }
     menuNotice[0] = 0;
     const auto action = menu.handle(static_cast<buttons::Key>(i), event,
-                                    flight.qnh, flight.averageSeconds, currentPage == buttons::JournalPage);
+                                    flight.qnh, flight.averageSeconds, currentPage == buttons::JournalPage, currentPage == 0);
     switch (action) {
       case buttons::Action::StopFlight: {
         if (!journal.active()) break;
@@ -737,6 +746,14 @@ void buttonsTick() {
       case buttons::Action::StartBuzzerTest: startSoundTest(); break;
       case buttons::Action::StopBuzzerTest: stopSound(); break;
       case buttons::Action::Page: currentPage = buttons::nextPage(currentPage); break;
+      case buttons::Action::VolumeUp:
+      case buttons::Action::VolumeDown:
+        if(audioVolume.step(action==buttons::Action::VolumeUp?1:-1)) {
+          volumeDirty=true;volumeChangedAt=millis();
+        }
+        audioEnabled=audioVolume.level>0;
+        Serial.printf("Volume: %u%%\n",unsigned(audioVolume.level)*10);
+        break;
       case buttons::Action::ToggleSound:
         audioEnabled = !audioEnabled; stopSound();
         Serial.println(audioEnabled ? "Button: sound ON" : "Button: muted");
@@ -835,6 +852,9 @@ void setup() {
   screen::begin();
   settingsReady = settings.begin("variometer", false);
   if (settingsReady) {
+    const int savedVolume=settings.getInt("volume",10);
+    audioVolume.level=savedVolume>=0&&savedVolume<=10?uint8_t(savedVolume):10;
+    if(audioVolume.level==0)audioEnabled=false;
     flight.setQnh(settings.getFloat("qnh", 1013.25f));
     flight.setAverage(settings.getFloat("avg", 10.0f));
     const int zone = settings.getInt("tzMin",180);
@@ -867,6 +887,11 @@ void setup() {
 
 void loop() {
   buttonsTick();
+  // Coalesce held-key repeats into one NVS write after the user stops adjusting.
+  if(volumeDirty&&uint32_t(millis()-volumeChangedAt)>=1000){
+    if(settingsReady&&settings.putInt("volume",audioVolume.level)==sizeof(int))volumeDirty=false;
+    else {volumeDirty=false;Serial.println("Volume changed but not saved");}
+  }
   serialTick();
   updateBarometer(millis());
   batteryTick(millis());

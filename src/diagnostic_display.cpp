@@ -119,7 +119,7 @@ void draw(bool force) {
   for(int i=0;i<RowCount;++i)
     field(i,8,top+14+i*step,tft.width()-16,large()?24:16,large()?2:1,Foreground,values[i],force);
 }
-void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJournal &journal,bool force) {
+void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJournal &journal,bool force,uint8_t volume) {
   if(!started)return;
   force=header(1,"",force); // Keep top right battery, omit the old title.
   const bool big=large(),fresh=f.fresh(now),ready=f.ready(now);
@@ -158,6 +158,8 @@ void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJourna
     if(!big&&i==10)continue;
     field(i,x[i],y[i],w[i],sizes[i]*8,sizes[i],Foreground,s[i],force);
   }
+  char volumeText[48];snprintf(volumeText,sizeof(volumeText),"ГРОМКОСТЬ %u%%",unsigned(volume)*10);
+  field(11,8,6,tft.width()-100,16,big?2:1,Foreground,volumeText,force);
   speedGauge(f.velocity,ready,force);
 }
 void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &clock,const char *notice,bool force) {

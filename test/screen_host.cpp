@@ -23,6 +23,8 @@ int main(){
   screen::drawVario(f,10000,true,noFlights,true);screen::drawBattery(battery);
   DisplayPanel::instance->save(".pio/ui/vario_no_flights.bmp");
   screen::drawVario(f,10000,true,journal,true);screen::drawBattery(battery);
+  screen::drawVario(f,10000,true,journal,false,5);screen::drawBattery(battery);
+  DisplayPanel::instance->save(".pio/ui/vario_volume.bmp");
   // Scale grows up/down from zero, caps at 2 m/s, clears on stale input.
   const int gx=320-43+5,gy=(80+266)/2;
   f.velocity=1;screen::drawVario(f,10000,true,journal,false);

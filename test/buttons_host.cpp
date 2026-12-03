@@ -119,5 +119,12 @@ int main() {
     assert(stop.handle(Key::StopFlight,Event::Long,qnh,avg)==Action::StopFlight);
     assert(stop.handle(Key::StopFlight,Event::Repeat,qnh,avg)==Action::None);
   }
+  Menu volume;
+  assert(volume.handle(Key::Up,Event::Short,qnh,avg,false,true)==Action::VolumeUp);
+  assert(volume.handle(Key::Down,Event::Repeat,qnh,avg,false,true)==Action::VolumeDown);
+  assert(volume.handle(Key::Up,Event::Short,qnh,avg,false,false)==Action::None);
+  assert(volume.handle(Key::Up,Event::Short,qnh,avg,true,false)==Action::JournalPrevious);
+  volume.mode=Mode::List;volume.selected=0;
+  assert(volume.handle(Key::Down,Event::Short,qnh,avg,false,true)==Action::None&&volume.selected==1);
   std::puts("PASS: Bounce2, gestures, ten-item user menu, calibration hidden, battery read-only, clock, flight and journal controls");
 }
