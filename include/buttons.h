@@ -4,7 +4,7 @@
 
 namespace buttons {
 enum class Event { None, Short, Long, Repeat };
-enum class Key { Back, Up, Down, Ok };
+enum class Key { Back, Up, Down, Ok, StopFlight };
 
 // Receives the already debounced state from Bounce2; only classifies gestures.
 class Gestures {
@@ -36,7 +36,7 @@ class Gestures {
 enum class Mode { Closed, List, Qnh, Average, ConfirmZero, BuzzerTest, Clock, Timezone, ConfirmFlight, BatteryCells, ConfirmClearLogs };
 enum class Action { None, Page, ToggleSound, SaveQnh, SaveAverage, Zero, StartBuzzerTest, StopBuzzerTest,
   OpenClock, SaveClock, OpenTimezone, SaveTimezone, ToggleFlight, OpenJournal, JournalPrevious, JournalNext,
-  OpenBatteryCells, SaveBatteryCells, ClearLogs };
+  OpenBatteryCells, SaveBatteryCells, ClearLogs, StopFlight };
 constexpr int MenuCount = 10;
 constexpr uint8_t JournalPage = 3;
 constexpr uint8_t PageCount = 4;
@@ -53,6 +53,8 @@ struct Menu {
   void finishFlightDialog() { mode = flightFromJournal ? Mode::Closed : Mode::List; }
   Action handle(Key key, Event event, double /*qnh*/, double average, bool journalPage = false) {
     if (event == Event::None) return Action::None;
+    if (key == Key::StopFlight)
+      return event==Event::Short || event==Event::Long ? Action::StopFlight : Action::None;
     if (mode == Mode::BuzzerTest) {
       if ((key == Key::Back || key == Key::Ok) &&
           (event == Event::Short || event == Event::Long)) {

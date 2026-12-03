@@ -2,6 +2,7 @@
 #include <Bounce2.h>
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 using namespace buttons;
 static uint32_t clockMs;
 static bool pinDown;
@@ -112,5 +113,11 @@ int main() {
     assert(action!=Action::SaveQnh&&action!=Action::Zero&&action!=Action::SaveBatteryCells);
   }
   assert(nextPage(0)==1&&nextPage(1)==2&&nextPage(2)==JournalPage&&nextPage(JournalPage)==0);
+  for(Mode mode:{Mode::Closed,Mode::List,Mode::Clock,Mode::BuzzerTest,Mode::ConfirmFlight,Mode::ConfirmClearLogs}) {
+    Menu stop;stop.mode=mode;
+    assert(stop.handle(Key::StopFlight,Event::Short,qnh,avg)==Action::StopFlight);
+    assert(stop.handle(Key::StopFlight,Event::Long,qnh,avg)==Action::StopFlight);
+    assert(stop.handle(Key::StopFlight,Event::Repeat,qnh,avg)==Action::None);
+  }
   std::puts("PASS: Bounce2, gestures, ten-item user menu, calibration hidden, battery read-only, clock, flight and journal controls");
 }

@@ -10,9 +10,11 @@ class DisplayPanel : public Adafruit_GFX {
   static constexpr uint32_t SpiFrequency=20000000;
   static DisplayPanel *instance;
   unsigned clipped=0;
+  unsigned drawn=0;
   DisplayPanel():Adafruit_GFX(320,480),pixels(320*480,0){instance=this;}
   void begin(uint32_t){}
   void drawPixel(int16_t x,int16_t y,uint16_t color)override{
+    ++drawn;
     if(x<0||y<0||x>=_width||y>=_height){++clipped;return;}pixels[y*_width+x]=color;
   }
   uint16_t pixel(int x,int y)const{return pixels[y*_width+x];}

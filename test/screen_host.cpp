@@ -44,7 +44,16 @@ int main(){
   compass::Heading heading;heading.update(0,100,10000);screen::drawCompass(heading,10000,true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/compass.bmp");
   buttons::Menu menu;menu.mode=buttons::Mode::List;
   auto draw=[&](const char *path){screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,battery,true);screen::drawBattery(battery);DisplayPanel::instance->save(path);};
-  draw(".pio/ui/menu.bmp");menu.selected=9;draw(".pio/ui/menu_last.bmp");
+  draw(".pio/ui/menu.bmp");
+  DisplayPanel::instance->drawn=0;
+  auto changedBattery=battery;changedBattery.updateIna(3.7,0.1,1,11000);
+  screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,changedBattery,false);
+  assert(DisplayPanel::instance->drawn==0); // Live battery must not repaint the settings list.
+  menu.selected=1;
+  screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,changedBattery,false);
+  assert(DisplayPanel::instance->drawn>0&&DisplayPanel::instance->drawn<30000); // Only two rows.
+  screen::drawBattery(changedBattery);DisplayPanel::instance->save(".pio/ui/menu_selection.bmp");
+  menu.selected=9;draw(".pio/ui/menu_last.bmp");
   menu.mode=buttons::Mode::Clock;menu.date.year=2026;menu.date.month=10;menu.date.day=19;menu.dateField=4;draw(".pio/ui/clock.bmp");
   screen::drawJournal(journal,0,clock,"",true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal.bmp");
   FlightJournal empty;empty.begin();screen::drawJournal(empty,0,clock,"",true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal_empty.bmp");

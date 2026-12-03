@@ -204,20 +204,31 @@ void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &cl
   if(force){text(8,tft.height()-33,1,Foreground,"ДОЛГОЕ ОК: НАСТРОЙКИ");footer("НАЗАД: СЛЕДУЮЩИЙ ЭКРАН");}
 }
 void drawMenu(const buttons::Menu &menu,double /*qnh*/,double average,bool sound,const char *notice,bool testRunning,
-              const FlightJournal &journal,size_t journalIndex,const DeviceClock &clock,const battery::State &battery,bool force) {
+              const FlightJournal &journal,size_t /*journalIndex*/,const DeviceClock &clock,const battery::State &battery,bool force) {
   if(!started)return;
   const bool big=large();
   char signature[384];
-  snprintf(signature,sizeof(signature),"%d/%d/%.2f/%d/%d/%d/%d/%d/%d/%d/%d/%u/%u/%u/%d/%d/%.2f/%s",int(menu.mode),menu.selected,menu.draft,menu.confirm,
-      menu.date.year,menu.date.month,menu.date.day,menu.date.hour,menu.date.minute,menu.date.second,menu.dateField,
-      unsigned(journal.revision()),unsigned(journalIndex),unsigned(journal.current().durationMs/1000),sound,testRunning,battery.voltage,notice);
-  const size_t used=strlen(signature);
-  snprintf(signature+used,sizeof(signature)-used,"/%d/%.1f/%.1f/%.3f",int(battery.source),
-           battery.percent,battery.gaugePercent,battery.currentAmps);
+  snprintf(signature,sizeof(signature),"%d/%d/%.2f/%d/%d/%d/%d/%.0f/%s",int(menu.mode),menu.selected,
+           menu.draft,menu.confirm,sound,testRunning,journal.active(),average,notice);
+  size_t used=strlen(signature);
+  if(menu.mode==buttons::Mode::Clock)
+    snprintf(signature+used,sizeof(signature)-used,"/%d/%d/%d/%d/%d/%d/%d",menu.date.year,
+             menu.date.month,menu.date.day,menu.date.hour,menu.date.minute,menu.date.second,menu.dateField);
+  if(menu.mode==buttons::Mode::BatteryCells)
+    snprintf(signature+used,sizeof(signature)-used,"/%d/%.2f/%.1f/%.1f/%.3f",int(battery.source),
+             battery.voltage,battery.percent,battery.gaugePercent,battery.currentAmps);
   if(page!=2)force=true;
   if(!force&&strcmp(signature,menuPrevious)==0)return;
+  static buttons::Mode paintedMode=buttons::Mode::Closed;
+  static int paintedWindow=-1,paintedSelection=-1;
+  static char paintedRows[buttons::MenuCount][80]={};
+  const int visible=big?9:6,window=menu.selected/visible;
+  if(menu.mode!=paintedMode||(menu.mode==buttons::Mode::List&&window!=paintedWindow))force=true;
+  paintedMode=menu.mode;paintedWindow=window;
   const char *title=menu.mode==buttons::Mode::Clock?"ДАТА И ВРЕМЯ":"НАСТРОЙКИ";
-  header(2,title,true); strcpy(menuPrevious,signature);
+  // Sensor samples, clock ticks and journal checkpoints cannot clear the list.
+  const bool partialList=menu.mode==buttons::Mode::List||menu.mode==buttons::Mode::BatteryCells;
+  header(2,title,force||!partialList);strcpy(menuPrevious,signature);
   const int top=big?60:42,step=big?38:30;
   if(menu.mode==buttons::Mode::List) {
     char rows[buttons::MenuCount][80];
@@ -226,14 +237,21 @@ void drawMenu(const buttons::Menu &menu,double /*qnh*/,double average,bool sound
     strcpy(rows[2],"ТЕСТ ПИЩАЛКИ");strcpy(rows[3],"ДАТА И ВРЕМЯ");strcpy(rows[4],"ЧАСОВОЙ ПОЯС");
     strcpy(rows[5],journal.active()?"ЗАВЕРШИТЬ ПОЛЁТ":"НАЧАТЬ ПОЛЁТ");strcpy(rows[6],"ЖУРНАЛ ПОЛЁТОВ");
     strcpy(rows[7],"АККУМУЛЯТОР");strcpy(rows[8],"ОЧИСТИТЬ ЛОГИ");strcpy(rows[9],"НАЗАД");
-    const int visible=big?9:6, first=(menu.selected/visible)*visible;
+    const int first=window*visible;
     for(int i=first;i<buttons::MenuCount&&i<first+visible;++i) {
       const int y=top+(i-first)*step;
-      if(i==menu.selected)tft.fillRect(4,y-4,tft.width()-8,28,Selection);
+      if(!force&&i!=menu.selected&&i!=paintedSelection&&strcmp(paintedRows[i],rows[i])==0)continue;
+      if(!force&&i==menu.selected&&i==paintedSelection&&strcmp(paintedRows[i],rows[i])==0)continue;
+      tft.fillRect(4,y-4,tft.width()-8,28,i==menu.selected?Selection:Background);
       text(8,y,2,Foreground,rows[i]);
+      strcpy(paintedRows[i],rows[i]);
     }
     char position[40];snprintf(position,sizeof(position),"%d/%d  ВВЕРХ/ВНИЗ: ВЫБОР",menu.selected+1,buttons::MenuCount);
-    text(8,tft.height()-49,1,Foreground,position);
+    field(23,8,tft.height()-49,tft.width()-16,8,1,Foreground,position,force);
+    field(22,8,tft.height()-33,tft.width()-16,8,1,Foreground,notice?notice:"",force);
+    if(force)footer("ОК: ПРИНЯТЬ  НАЗАД: ОТМЕНА");
+    paintedSelection=menu.selected;
+    return;
   } else if(menu.mode==buttons::Mode::Clock) {
     const char *names[]={"ГОД","МЕСЯЦ","ДЕНЬ","ЧАСЫ","МИНУТЫ","СЕКУНДЫ"};
     const int v[]={menu.date.year,menu.date.month,menu.date.day,menu.date.hour,menu.date.minute,menu.date.second};
@@ -274,15 +292,15 @@ void drawMenu(const buttons::Menu &menu,double /*qnh*/,double average,bool sound
       if(!std::isfinite(battery.voltage))strcpy(value,"НЕТ ДАННЫХ ДАТЧИКА");
       else if(std::isfinite(battery.currentAmps))snprintf(value,sizeof(value),"%.2f В  %.3f А",battery.voltage,battery.currentAmps);
       else snprintf(value,sizeof(value),"%.2f В / ТОК НЕ ЗАДАН",battery.voltage);
-      text(8,top+158,1,Foreground,value);
+      field(0,8,top+158,tft.width()-16,8,1,Foreground,value,force);
       snprintf(value,sizeof(value),"ЁМКОСТЬ: %u мАч",BATTERY_CAPACITY_MAH);
       text(8,top+180,1,Foreground,value);
       snprintf(value,sizeof(value),"ДАТЧИК: %s",battery::sourceName(battery.source));
-      text(8,top+202,1,Foreground,value);
+      field(1,8,top+202,tft.width()-16,8,1,Foreground,value,force);
       if(battery.source==battery::Source::MAX17048&&std::isfinite(battery.gaugePercent)) {
         snprintf(value,sizeof(value),"SOC ДАТЧИКА: %.1f%%",battery.gaugePercent);
-        text(8,top+218,1,Foreground,value);
-      }
+      }else value[0]=0;
+      field(2,8,top+218,tft.width()-16,8,1,Foreground,value,force);
     }
   }
   if(notice&&notice[0])text(8,tft.height()-33,1,Foreground,notice);

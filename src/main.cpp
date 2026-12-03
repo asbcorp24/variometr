@@ -45,9 +45,9 @@ uint32_t playingFrequency = 0;
 vario::SoundSequencer audioSequence;
 float currentPressure = NAN, currentTemperature = NAN;
 // BACK/UP use internal pullups; DOWN/OK require external 10k pullups to 3V3.
-constexpr uint8_t buttonPins[4] = {32, 33, 34, 35};
-Bounce2::Button buttonInput[4];
-buttons::Gestures buttonState[4];
+constexpr uint8_t buttonPins[5] = {32, 33, 34, 35, 5};
+Bounce2::Button buttonInput[5];
+buttons::Gestures buttonState[5];
 buttons::Menu menu;
 char menuNotice[100] = {};
 int geometryRotation = -1;
@@ -576,8 +576,9 @@ void soundTick() {
 }
 
 void help() {
-  Serial.println("Buttons: BACK=32 UP=33 DOWN=34 OK=35, active LOW; 34/35 need 10k to 3V3.");
+  Serial.println("Buttons: BACK=32 UP=33 DOWN=34 OK=35 STOP=5, active LOW; 34/35 need 10k to 3V3.");
   Serial.println("BACK: page/cancel, hold BACK: sound; OK: select/settings, hold OK: settings.");
+  Serial.println("STOP GPIO5: save and finish active flight from any screen; no confirmation.");
   Serial.println("UP/DOWN: select/change, hold repeats. Menu zero requires YES + OK.");
   Serial.printf("\nVARIOMETER: barometer 10 Hz, display 5 Hz, sound %s.\n",
                 audioEnabled ? "ON" : "MUTED");
@@ -702,8 +703,8 @@ void serialTick() {
 }
 
 void buttonsBegin() {
-  for (unsigned i = 0; i < 4; ++i) {
-    buttonInput[i].attach(buttonPins[i], i < 2 ? INPUT_PULLUP : INPUT);
+  for (unsigned i = 0; i < 5; ++i) {
+    buttonInput[i].attach(buttonPins[i], (i < 2 || i == 4) ? INPUT_PULLUP : INPUT);
     buttonInput[i].interval(30);
     buttonInput[i].setPressedState(LOW);
     buttonState[i].begin(buttonInput[i].isPressed(), millis());
@@ -711,12 +712,12 @@ void buttonsBegin() {
 }
 
 void buttonsTick() {
-  for (unsigned i = 0; i < 4; ++i) {
+  for (unsigned i = 0; i < 5; ++i) {
     buttonInput[i].update(); // Exactly once per loop, before reading the stable state.
     const auto event = buttonState[i].update(buttonInput[i].isPressed(),
                                             millis(), i == 1 || i == 2);
     if (event == buttons::Event::None) continue;
-    if (geometryRotation >= 0) {
+    if (geometryRotation >= 0 && i != 4) {
       geometryRotation = -1; screen::endGeometryTest(); drawCurrent(true);
       continue;
     }
@@ -724,6 +725,15 @@ void buttonsTick() {
     const auto action = menu.handle(static_cast<buttons::Key>(i), event,
                                     flight.qnh, flight.averageSeconds, currentPage == buttons::JournalPage);
     switch (action) {
+      case buttons::Action::StopFlight: {
+        if (!journal.active()) break;
+        const bool ok=journal.stop(millis());
+        if(geometryRotation>=0){geometryRotation=-1;screen::endGeometryTest();}
+        menu.close();currentPage=buttons::JournalPage;journalIndex=0;
+        strcpy(menuNotice,ok?"ПОЛЁТ СОХРАНЁН":"ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ");
+        Serial.println(menuNotice);
+        break;
+      }
       case buttons::Action::StartBuzzerTest: startSoundTest(); break;
       case buttons::Action::StopBuzzerTest: stopSound(); break;
       case buttons::Action::Page: currentPage = buttons::nextPage(currentPage); break;
