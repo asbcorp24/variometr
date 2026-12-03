@@ -37,7 +37,7 @@ enum class Mode { Closed, List, Qnh, Average, ConfirmZero, BuzzerTest, Clock, Ti
 enum class Action { None, Page, ToggleSound, SaveQnh, SaveAverage, Zero, StartBuzzerTest, StopBuzzerTest,
   OpenClock, SaveClock, OpenTimezone, SaveTimezone, ToggleFlight, OpenJournal, JournalPrevious, JournalNext,
   OpenBatteryCells, SaveBatteryCells, ClearLogs };
-constexpr int MenuCount = 12;
+constexpr int MenuCount = 10;
 constexpr uint8_t JournalPage = 3;
 constexpr uint8_t PageCount = 4;
 inline uint8_t nextPage(uint8_t current) { return (current + 1) % PageCount; }
@@ -51,7 +51,7 @@ struct Menu {
   bool flightFromJournal = false;
   void close() { mode = Mode::Closed; }
   void finishFlightDialog() { mode = flightFromJournal ? Mode::Closed : Mode::List; }
-  Action handle(Key key, Event event, double qnh, double average, bool journalPage = false) {
+  Action handle(Key key, Event event, double /*qnh*/, double average, bool journalPage = false) {
     if (event == Event::None) return Action::None;
     if (mode == Mode::BuzzerTest) {
       if ((key == Key::Back || key == Key::Ok) &&
@@ -98,11 +98,6 @@ struct Menu {
         if (draft < -720) draft = -720;
         if (draft > 840) draft = 840;
       }
-      if (mode == Mode::BatteryCells) {
-        draft += direction;
-        if (draft < 1) draft = 1;
-        if (draft > 6) draft = 6;
-      }
       if (mode == Mode::Qnh) {
         draft += direction * 0.1;
         if (draft < 800) draft = 800;
@@ -120,7 +115,7 @@ struct Menu {
     if (mode == Mode::Qnh) { mode = Mode::List; return Action::SaveQnh; }
     if (mode == Mode::Average) { mode = Mode::List; return Action::SaveAverage; }
     if (mode == Mode::Timezone) return Action::SaveTimezone;
-    if (mode == Mode::BatteryCells) return Action::SaveBatteryCells;
+    if (mode == Mode::BatteryCells) { mode = Mode::List; return Action::None; }
     if (mode == Mode::ConfirmFlight) {
       if (confirm) return Action::ToggleFlight;
       finishFlightDialog(); return Action::None;
@@ -134,18 +129,16 @@ struct Menu {
       return confirm ? Action::Zero : Action::None;
     }
     switch (selected) {
-      case 0: draft = qnh; mode = Mode::Qnh; break;
-      case 1: draft = average; mode = Mode::Average; break;
-      case 2: return Action::ToggleSound;
-      case 3: confirm = false; mode = Mode::ConfirmZero; break;
-      case 4: mode = Mode::BuzzerTest; return Action::StartBuzzerTest;
-      case 5: mode = Mode::Clock; dateField = 0; return Action::OpenClock;
-      case 6: mode = Mode::Timezone; return Action::OpenTimezone;
-      case 7: mode = Mode::ConfirmFlight; confirm = false; flightFromJournal = false; break;
-      case 8: close(); return Action::OpenJournal;
-      case 9: mode = Mode::BatteryCells; return Action::OpenBatteryCells;
-      case 10: mode = Mode::ConfirmClearLogs; confirm = false; break;
-      case 11: close(); break;
+      case 0: draft = average; mode = Mode::Average; break;
+      case 1: return Action::ToggleSound;
+      case 2: mode = Mode::BuzzerTest; return Action::StartBuzzerTest;
+      case 3: mode = Mode::Clock; dateField = 0; return Action::OpenClock;
+      case 4: mode = Mode::Timezone; return Action::OpenTimezone;
+      case 5: mode = Mode::ConfirmFlight; confirm = false; flightFromJournal = false; break;
+      case 6: close(); return Action::OpenJournal;
+      case 7: mode = Mode::BatteryCells; return Action::OpenBatteryCells; // Read-only battery info.
+      case 8: mode = Mode::ConfirmClearLogs; confirm = false; break;
+      case 9: close(); break;
     }
     return Action::None;
   }

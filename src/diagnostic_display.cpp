@@ -121,33 +121,43 @@ void draw(bool force) {
 }
 void drawVario(const vario::Filter &f,uint32_t now,bool sound,const FlightJournal &journal,bool force) {
   if(!started)return;
-  force=header(1,"ВАРИОМЕТР",force);
+  force=header(1,"",force); // Keep top right battery, omit the old title.
   const bool big=large(),fresh=f.fresh(now),ready=f.ready(now);
   const int contentRight=tft.width()-50,secondColumn=big?144:100;
-  char s[9][128] = {};
+  char s[11][128] = {};
   if(ready) { snprintf(s[0],sizeof(s[0]),"%+.1f",f.velocity); snprintf(s[1],sizeof(s[1]),"%+.1f",f.average); }
   else { strcpy(s[0],fresh?"ЖДИТЕ":"---"); strcpy(s[1],"---"); }
-  if(fresh) { snprintf(s[2],sizeof(s[2]),"%.0f",f.height); snprintf(s[3],sizeof(s[3]),"%+.0f",f.relative()); }
-  else { strcpy(s[2],"---");strcpy(s[3],"---"); }
-  snprintf(s[4],sizeof(s[4]),"QNH %.2f  СРЕД. %.0fс",f.qnh,f.averageSeconds);
-  snprintf(s[5],sizeof(s[5]),"%s",values[Rtc]);
-  snprintf(s[6],sizeof(s[6]),"%s | %s",ready?"ГОТОВ":fresh?"ПРОГРЕВ":"ОШИБКА БАРО",sound?"ЗВУК ВКЛ":"БЕЗ ЗВУКА");
-  char time[24]; duration(time,sizeof(time),journal.current().durationMs);
-  snprintf(s[7],sizeof(s[7]),journal.active()?"ЗАПИСЬ #%lu  %s":"ПОЛЁТОВ: %lu",static_cast<unsigned long>(journal.active()?journal.current().id:journal.count()),time);
-  if(!journal.ready() || journal.error()[0]) snprintf(s[8],sizeof(s[8]),"%s",journal.error());
-  if(force) {
+  if(fresh)snprintf(s[2],sizeof(s[2]),"%.0f",f.height);else strcpy(s[2],"---");
+  const auto &r=journal.active()?journal.current():journal.record(0);
+  const bool recorded=r.id!=0;
+  if(recorded){
+    snprintf(s[3],sizeof(s[3]),"%+.1f",r.maxClimb);
+    snprintf(s[4],sizeof(s[4]),"%+.1f",r.minClimb);
+  }else{strcpy(s[3],"---");strcpy(s[4],"---");}
+  snprintf(s[5],sizeof(s[5]),"t = %.0f с",f.averageSeconds);
+  snprintf(s[6],sizeof(s[6]),"%s",values[Rtc]);
+  snprintf(s[7],sizeof(s[7]),"%s | %s",ready?"ГОТОВ":fresh?"ПРОГРЕВ":"ОШИБКА БАРО",sound?"ЗВУК ВКЛ":"БЕЗ ЗВУКА");
+  char time[24];duration(time,sizeof(time),recorded?r.durationMs:0);
+  snprintf(s[8],sizeof(s[8]),"ВРЕМЯ ПОЛЁТА %s",time);
+  if(!journal.ready() || journal.error()[0])snprintf(s[9],sizeof(s[9]),"%s",journal.error());
+  strcpy(s[10],journal.active()?"ИДЁТ ЗАПИСЬ":recorded?"ПОСЛЕДНИЙ ПОЛЁТ":"ПОЛЁТ НЕ НАЧАТ");
+  if(force){
     text(8,big?71:45,big?2:1,Foreground,"ВЕРТ. СКОРОСТЬ м/с");
-    text(8,big?160:110,big?2:1,Foreground,"СРЕДНЯЯ м/с");
-    text(8,big?211:155,1,Foreground,"ВЫСОТА QNH / м");
-    text(secondColumn,big?211:155,1,Foreground,"ОТНОСИТ. / м");
-    text(8,big?313:235,1,Foreground,"ЧАСЫ (! = НУЖНА НАСТРОЙКА)");
+    text(8,big?158:112,big?2:1,Foreground,"Vt, м/с");
+    text(8,big?202:144,big?2:1,Foreground,"ВЫСОТА, м");
+    text(8,big?286:208,1,Foreground,"МАКС., м/с");
+    text(big?164:124,big?286:208,1,Foreground,"МИН., м/с");
     footer("НАЗАД: ЭКРАН  ОК: НАСТРОЙКИ");
   }
-  const int x[9]={8,secondColumn,8,secondColumn,8,8,8,8,8};
-  const int y[9]={big?99:62,big?157:108,big?231:173,big?231:173,big?278:213,big?335:253,big?48:28,big?389:274,big?421:287};
-  const int w[9]={contentRight-8,contentRight-secondColumn,secondColumn-16,contentRight-secondColumn,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16};
-  const int size[9]={big?5:4,big?3:2,big?3:2,big?3:2,big?2:1,big?2:1,1,1,1};
-  for(int i=0;i<9;++i) field(i,x[i],y[i],w[i],size[i]*8,size[i],Foreground,s[i],force);
+  const int x[11]={8,secondColumn,8,8,big?164:124,8,8,8,8,8,8};
+  const int y[11]={big?99:62,big?155:109,big?226:160,big?306:221,big?306:221,big?350:246,big?421:280,big?48:28,big?384:262,big?447:292,big?369:251};
+  const int w[11]={contentRight-8,contentRight-secondColumn,contentRight-8,big?140:110,big?148:108,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16,tft.width()-16};
+  const int sizes[11]={big?5:4,big?3:2,big?6:5,big?3:2,big?3:2,big?2:1,big?2:1,1,big?2:1,1,1};
+  for(int i=0;i<11;++i){
+    // On the smaller legacy display, t and recording status share one row.
+    if(!big&&i==10)continue;
+    field(i,x[i],y[i],w[i],sizes[i]*8,sizes[i],Foreground,s[i],force);
+  }
   speedGauge(f.velocity,ready,force);
 }
 void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &clock,const char *notice,bool force) {
@@ -193,7 +203,7 @@ void drawJournal(const FlightJournal &journal,size_t index,const DeviceClock &cl
   }
   if(force){text(8,tft.height()-33,1,Foreground,"ДОЛГОЕ ОК: НАСТРОЙКИ");footer("НАЗАД: СЛЕДУЮЩИЙ ЭКРАН");}
 }
-void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,const char *notice,bool testRunning,
+void drawMenu(const buttons::Menu &menu,double /*qnh*/,double average,bool sound,const char *notice,bool testRunning,
               const FlightJournal &journal,size_t journalIndex,const DeviceClock &clock,const battery::State &battery,bool force) {
   if(!started)return;
   const bool big=large();
@@ -211,13 +221,11 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
   const int top=big?60:42,step=big?38:30;
   if(menu.mode==buttons::Mode::List) {
     char rows[buttons::MenuCount][80];
-    snprintf(rows[0],sizeof(rows[0]),"QNH %.2f гПа",qnh);
-    snprintf(rows[1],sizeof(rows[1]),"СРЕДНЕЕ %.0f с",average);
-    snprintf(rows[2],sizeof(rows[2]),"ЗВУК %s",sound?"ВКЛ":"ВЫКЛ");
-    strcpy(rows[3],"ОБНУЛИТЬ ВЫСОТУ"); strcpy(rows[4],"ТЕСТ ПИЩАЛКИ");
-    strcpy(rows[5],"ДАТА И ВРЕМЯ");strcpy(rows[6],"ЧАСОВОЙ ПОЯС");
-    strcpy(rows[7],journal.active()?"ЗАВЕРШИТЬ ПОЛЁТ":"НАЧАТЬ ПОЛЁТ");strcpy(rows[8],"ЖУРНАЛ ПОЛЁТОВ");
-    strcpy(rows[9],"АККУМУЛЯТОР");strcpy(rows[10],"ОЧИСТИТЬ ЛОГИ");strcpy(rows[11],"НАЗАД");
+    snprintf(rows[0],sizeof(rows[0]),"t = %.0f с",average);
+    snprintf(rows[1],sizeof(rows[1]),"ЗВУК %s",sound?"ВКЛ":"ВЫКЛ");
+    strcpy(rows[2],"ТЕСТ ПИЩАЛКИ");strcpy(rows[3],"ДАТА И ВРЕМЯ");strcpy(rows[4],"ЧАСОВОЙ ПОЯС");
+    strcpy(rows[5],journal.active()?"ЗАВЕРШИТЬ ПОЛЁТ":"НАЧАТЬ ПОЛЁТ");strcpy(rows[6],"ЖУРНАЛ ПОЛЁТОВ");
+    strcpy(rows[7],"АККУМУЛЯТОР");strcpy(rows[8],"ОЧИСТИТЬ ЛОГИ");strcpy(rows[9],"НАЗАД");
     const int visible=big?9:6, first=(menu.selected/visible)*visible;
     for(int i=first;i<buttons::MenuCount&&i<first+visible;++i) {
       const int y=top+(i-first)*step;
@@ -256,10 +264,10 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
     text(8,top+112,1,Foreground,"ПОСЛЕ ТЕСТА ЗВУК ВАРИО ВЫКЛЮЧЕН");
   } else {
     const bool cells=menu.mode==buttons::Mode::BatteryCells,q=menu.mode==buttons::Mode::Qnh;
-    text(8,top,2,Foreground,cells?"АККУМУЛЯТОР / S":q?"QNH / гПа":"УСРЕДНЕНИЕ / с");
+    text(8,top,2,Foreground,cells?"АККУМУЛЯТОР":q?"QNH / гПа":"t / с");
     char value[40];snprintf(value,sizeof(value),cells?"%.0fS":q?"%.2f":"%.0f",menu.draft);
     text(8,top+40,4,Foreground,value);
-    text(8,top+92,1,Foreground,cells?"ПОСЛЕДОВАТЕЛЬНЫХ ЯЧЕЕК: 1..6":q?"ШАГ 0.1 гПа, 800..1100":"ШАГ 1 с, 1..30");
+    text(8,top+92,1,Foreground,cells?"ПАРАМЕТРЫ ТОЛЬКО ДЛЯ ПРОСМОТРА":q?"ШАГ 0.1 гПа, 800..1100":"ШАГ 1 с, 1..30");
     if(cells){
       text(8,top+114,1,Foreground,"ТОЛЬКО Li-ion 4.2 В НА ЯЧЕЙКУ");
       text(8,top+136,1,Foreground,"ПРОЦЕНТ ~: ОЦЕНКА ПО НАПРЯЖЕНИЮ");
@@ -278,7 +286,7 @@ void drawMenu(const buttons::Menu &menu,double qnh,double average,bool sound,con
     }
   }
   if(notice&&notice[0])text(8,tft.height()-33,1,Foreground,notice);
-  footer(menu.mode==buttons::Mode::BuzzerTest?"ОК/НАЗАД: СТОП И ВОЗВРАТ":"ОК: ПРИНЯТЬ  НАЗАД: ОТМЕНА");
+  footer(menu.mode==buttons::Mode::BatteryCells?"ОК/НАЗАД: ВОЗВРАТ":menu.mode==buttons::Mode::BuzzerTest?"ОК/НАЗАД: СТОП И ВОЗВРАТ":"ОК: ПРИНЯТЬ  НАЗАД: ОТМЕНА");
 }
 void drawCompass(const compass::Heading &heading,uint32_t now,bool force) {
   if(!started)return;
