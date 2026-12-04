@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include "flight_journal.h"
 #include "journal_codec.h"
 #include "external_log_flash.h"
@@ -61,15 +62,15 @@ bool FlightJournal::begin() {
   count_ = 0; nextId_ = 1; error_[0] = 0;
   session_ = flightlog::Session{};
   // Never auto-format a partition that contains data.
-  if (!logflash::begin()) { ready_ = false; fault("НЕТ ВНЕШНЕЙ FLASH"); return false; }
+  if (!logflash::begin()) { ready_ = false; fault(i18n::tr("НЕТ ВНЕШНЕЙ FLASH")); return false; }
   ready_ = LittleFS.begin(false, "/flightlogs", 10, logflash::Label);
   if (!ready_) {
     Serial.printf("External log flash: mount failed; checking entire chip for erased bytes before format\n");
     if (erasedPartition()) ready_ = LittleFS.format() && LittleFS.begin(false, "/flightlogs", 10, logflash::Label);
   }
-  if (!ready_) { fault("НЕ УДАЛОСЬ ОТКРЫТЬ ПАМЯТЬ"); return false; }
+  if (!ready_) { fault(i18n::tr("НЕ УДАЛОСЬ ОТКРЫТЬ ПАМЯТЬ")); return false; }
   File root = LittleFS.open("/");
-  if (!root) { ready_ = false; fault("ОШИБКА КАТАЛОГА"); return false; }
+  if (!root) { ready_ = false; fault(i18n::tr("ОШИБКА КАТАЛОГА")); return false; }
   while (true) {
     File file = root.openNextFile();
     if (!file) break;
@@ -79,7 +80,7 @@ bool FlightJournal::begin() {
       nextId_ = std::max(nextId_, uint32_t(id + 1));
       flightlog::Record record;
       if (count_ < Capacity && load(file, record)) records_[count_++] = record;
-      else fault("ЧАСТЬ ЗАПИСЕЙ НЕ ПРОЧИТАНА");
+      else fault(i18n::tr("ЧАСТЬ ЗАПИСЕЙ НЕ ПРОЧИТАНА"));
     }
     file.close(); yield();
   }
@@ -88,8 +89,8 @@ bool FlightJournal::begin() {
   return true;
 }
 bool FlightJournal::clear() {
-  if (active()) { fault("СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ"); return false; }
-  if (!ready_) { fault("ПАМЯТЬ НЕДОСТУПНА"); return false; }
+  if (active()) { fault(i18n::tr("СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ")); return false; }
+  if (!ready_) { fault(i18n::tr("ПАМЯТЬ НЕДОСТУПНА")); return false; }
   bool ok = true;
   // Close the directory before removing a file; reopen it after every deletion.
   // This also removes damaged journal files that could not be loaded into records_.
@@ -113,7 +114,7 @@ bool FlightJournal::clear() {
   }
   // Reload surviving records even after a partial deletion or a remove error.
   const bool loaded = begin();
-  if (!ok) fault("НЕ ВСЕ ЛОГИ УДАЛЕНЫ");
+  if (!ok) fault(i18n::tr("НЕ ВСЕ ЛОГИ УДАЛЕНЫ"));
   return ok && loaded;
 }
 bool FlightJournal::load(File &file, flightlog::Record &r) {
@@ -146,19 +147,19 @@ bool FlightJournal::checkpoint(char kind, flightlog::End reason) {
 }
 bool FlightJournal::start(uint32_t now, int64_t utc, bool trusted, int zone, float qnh, float altitude) {
   if (active()) return false;
-  if (!ready_) { fault("ПАМЯТЬ НЕДОСТУПНА"); return false; }
-  if (count_ >= Capacity || nextId_ > 99999999 || freeBytes() < 65536) { fault("ЖУРНАЛ ЗАПОЛНЕН"); return false; }
+  if (!ready_) { fault(i18n::tr("ПАМЯТЬ НЕДОСТУПНА")); return false; }
+  if (count_ >= Capacity || nextId_ > 99999999 || freeBytes() < 65536) { fault(i18n::tr("ЖУРНАЛ ЗАПОЛНЕН")); return false; }
   char path[32]; snprintf(path, sizeof(path), "/f%08lu.csv", static_cast<unsigned long>(nextId_));
-  if (LittleFS.exists(path)) { fault("ФАЙЛ УЖЕ СУЩЕСТВУЕТ"); return false; }
+  if (LittleFS.exists(path)) { fault(i18n::tr("ФАЙЛ УЖЕ СУЩЕСТВУЕТ")); return false; }
   file_ = LittleFS.open(path, FILE_WRITE);
-  if (!file_) { fault("ОШИБКА СОЗДАНИЯ ФАЙЛА"); return false; }
+  if (!file_) { fault(i18n::tr("ОШИБКА СОЗДАНИЯ ФАЙЛА")); return false; }
   flightlog::Record r;
   r.id = nextId_++; r.startUtc = trusted ? utc : 0; r.clockTrusted = trusted; r.zoneMinutes = zone;
   r.qnh = qnh; r.startAltitude = r.maxAltitude = altitude;
   session_.begin(r, now);
   if (!append("H,1,%lu,%lld,%d,%u,%.3f,%.3f", static_cast<unsigned long>(r.id),
               static_cast<long long>(r.startUtc), zone, trusted ? 1 : 0, qnh, altitude)) {
-    file_.close(); session_.active = false; fault("ОШИБКА ЗАГОЛОВКА"); return false;
+    file_.close(); session_.active = false; fault(i18n::tr("ОШИБКА ЗАГОЛОВКА")); return false;
   }
   file_.flush(); records_[count_++] = r;
   sampleAt_ = flushAt_ = now; error_[0] = 0; ++revision_;
@@ -169,7 +170,7 @@ bool FlightJournal::stop(uint32_t now, flightlog::End reason) {
   session_.tick(now); session_.record.end = reason;
   const bool ok = checkpoint('E', reason);
   file_.flush(); file_.close(); session_.active = false;
-  if (!ok) { session_.record.end = flightlog::End::IoError; fault("ОШИБКА ЗАВЕРШЕНИЯ"); }
+  if (!ok) { session_.record.end = flightlog::End::IoError; fault(i18n::tr("ОШИБКА ЗАВЕРШЕНИЯ")); }
   records_[count_ - 1] = session_.record; ++revision_;
   return ok;
 }
@@ -184,15 +185,15 @@ void FlightJournal::sample(uint32_t now, float altitude, float velocity, float p
   records_[count_ - 1] = session_.record;
   if (uint32_t(now - sampleAt_) < 1000) return;
   sampleAt_ = now;
-  if (freeBytes() < 16384) { stop(now, flightlog::End::StorageFull); fault("ПАМЯТЬ ЗАПОЛНЕНА"); return; }
+  if (freeBytes() < 16384) { stop(now, flightlog::End::StorageFull); fault(i18n::tr("ПАМЯТЬ ЗАПОЛНЕНА")); return; }
   bool ok;
   if (flightlog::validSample(altitude, velocity, pressure))
     ok = append("S,%lu,%.3f,%.3f,%.2f,%.3f", static_cast<unsigned long>(session_.record.durationMs),
                 altitude, velocity, pressure, std::isfinite(voltage) ? voltage : -1.0f);
   else ok = append("G,%lu", static_cast<unsigned long>(session_.record.durationMs));
-  if (!ok) { stop(now, flightlog::End::IoError); fault("ОШИБКА ЗАПИСИ"); return; }
+  if (!ok) { stop(now, flightlog::End::IoError); fault(i18n::tr("ОШИБКА ЗАПИСИ")); return; }
   if (uint32_t(now - flushAt_) >= 5000) {
-    if (!checkpoint('C', flightlog::End::Active)) { stop(now, flightlog::End::IoError); fault("ОШИБКА СВОДКИ"); return; }
+    if (!checkpoint('C', flightlog::End::Active)) { stop(now, flightlog::End::IoError); fault(i18n::tr("ОШИБКА СВОДКИ")); return; }
     file_.flush(); flushAt_ = now; ++revision_;
   }
 }

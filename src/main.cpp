@@ -1,3 +1,4 @@
+#include "i18n.h"
 #include <Arduino.h>
 #include <Wire.h>
 #include <Adafruit_BMP280.h>
@@ -117,7 +118,7 @@ void scanBus() {
 
 void detectBarometer() {
   flight.reset();
-  screen::set(screen::Baro, "НЕ НАСТРОЕН");
+  screen::set(screen::Baro, i18n::tr("НЕ НАСТРОЕН"));
   barometer = Barometer::None;
   for (uint8_t address : {uint8_t(0x76), uint8_t(0x77)}) {
     uint8_t id = 0;
@@ -146,8 +147,8 @@ void detectBarometer() {
 }
 
 void detectMotion() {
-  screen::set(screen::Accel, "НЕ НАСТРОЕН");
-  screen::set(screen::Gyro, "НЕ НАСТРОЕН");
+  screen::set(screen::Accel, i18n::tr("НЕ НАСТРОЕН"));
+  screen::set(screen::Gyro, i18n::tr("НЕ НАСТРОЕН"));
   // Never configure address 0x68: it is reserved for the connected RTC.
   bmiReady = false;
   Wire.beginTransmission(BMI_ADDRESS);
@@ -190,8 +191,8 @@ void detectMotion() {
 
 void printMotion() {
   if (!bmiReady) return;
-  screen::set(screen::Accel, "НЕТ ДАННЫХ");
-  screen::set(screen::Gyro, "НЕТ ДАННЫХ");
+  screen::set(screen::Accel, i18n::tr("НЕТ ДАННЫХ"));
+  screen::set(screen::Gyro, i18n::tr("НЕТ ДАННЫХ"));
   uint8_t status = 0, data[12];
   if (!readBytes(BMI_ADDRESS, 0x1B, &status, 1)) {
     Serial.println("BMI160 status read failed");
@@ -233,7 +234,7 @@ void printQmc() {
   }
   if (status & 0x02) {
     Serial.println("QMC5883L overflow: move away from magnets and steel");
-    screen::set(screen::Magnetic, "QMC ПЕРЕПОЛНЕНИЕ");
+    screen::set(screen::Magnetic, i18n::tr("QMC ПЕРЕПОЛНЕНИЕ"));
     return;
   }
   int values[3];
@@ -373,22 +374,22 @@ void printQmcP() {
       break;
     case QmcPRead::NoData:
       Serial.println("QMC5883P: waiting for fresh magnetic data");
-      screen::set(screen::Magnetic, "ОЖИДАНИЕ ДАННЫХ");
+      screen::set(screen::Magnetic, i18n::tr("ОЖИДАНИЕ ДАННЫХ"));
       break;
     case QmcPRead::Overflow:
       Serial.println("QMC5883P: overflow; move away from magnets");
-      screen::set(screen::Magnetic, "QMCP ПЕРЕПОЛНЕНИЕ");
+      screen::set(screen::Magnetic, i18n::tr("QMCP ПЕРЕПОЛНЕНИЕ"));
       break;
     case QmcPRead::Error:
       Serial.println("QMC5883P: I2C read failed");
-      screen::set(screen::Magnetic, "ОШИБКА I2C");
+      screen::set(screen::Magnetic, i18n::tr("ОШИБКА I2C"));
       break;
   }
 }
 
 void detectMagnetometer() {
   magneticHeading.invalidate();
-  screen::set(screen::Magnetic, "НЕ НАСТРОЕН");
+  screen::set(screen::Magnetic, i18n::tr("НЕ НАСТРОЕН"));
   hmcReady = false;
   qmcReady = false;
   qmcPReady = false;
@@ -432,7 +433,7 @@ void detectMagnetometer() {
 }
 
 void printMagnetometer() {
-  screen::set(screen::Magnetic,(qmcPReady || qmcReady || hmcReady)? "НЕТ ДАННЫХ": "НЕ НАСТРОЕН");
+  screen::set(screen::Magnetic,(qmcPReady || qmcReady || hmcReady)? i18n::tr("НЕТ ДАННЫХ"): i18n::tr("НЕ НАСТРОЕН"));
   if (qmcPReady) {
     printQmcP();
     return;
@@ -468,7 +469,7 @@ void printMagnetometer() {
     const uint16_t raw = (uint16_t(data[2 * i]) << 8) | data[2 * i + 1];
     values[i] = raw >= 0x8000 ? int(raw) - 65536 : int(raw);
     if (values[i] == -4096) {
-      screen::set(screen::Magnetic, "HMC ПЕРЕПОЛНЕНИЕ");
+      screen::set(screen::Magnetic, i18n::tr("HMC ПЕРЕПОЛНЕНИЕ"));
       Serial.println("HMC5883L overflow: move away from magnets, steel and current-carrying wires");
       return;
     }
@@ -524,7 +525,7 @@ void compassTick(uint32_t now) {
 
 void printRtc(bool log = true) {
   if (!deviceClock.read()) {
-    screen::set(screen::Rtc, "НЕТ ОТВЕТА ЧАСОВ");
+    screen::set(screen::Rtc, i18n::tr("НЕТ ОТВЕТА ЧАСОВ"));
     if (log) Serial.println("RTC: read or calendar error");
     return;
   }
@@ -626,8 +627,8 @@ void updateBarometer(uint32_t now) {
     currentTemperature = barometer == Barometer::BMP ? bmp.readTemperature() : bme.readTemperature();
   }
   if (!isfinite(currentTemperature)) currentPressure = NAN;
-  if (!flight.update(currentPressure, millis())) screen::set(screen::Baro, "НЕТ ДАННЫХ");
-  else screen::set(screen::Baro, "%.2fгПа %.1fC", currentPressure / 100, currentTemperature);
+  if (!flight.update(currentPressure, millis())) screen::set(screen::Baro, i18n::tr("НЕТ ДАННЫХ"));
+  else screen::set(screen::Baro, i18n::tr("%.2fгПа %.1fC"), currentPressure / 100, currentTemperature);
   const uint32_t sampledAt=millis();
   if(autoStart.update(soundStep<0&&flight.ready(sampledAt),flight.height,flight.velocity,
                       journal.active(),sampledAt)&&journal.ready()){
@@ -635,7 +636,7 @@ void updateBarometer(uint32_t now) {
     if(journal.start(sampledAt,deviceClock.utc(sampledAt),deviceClock.trusted(sampledAt),
                      deviceClock.zoneMinutes,flight.qnh,flight.height)){
       journalIndex=0;
-      strcpy(menuNotice,"АВТОЗАПИСЬ ПОЛЁТА НАЧАТА");
+      strcpy(menuNotice,i18n::tr("АВТОЗАПИСЬ ПОЛЁТА НАЧАТА"));
       Serial.printf("Flight auto-start: altitude=%.1fm speed=%+.2fm/s\n",flight.height,flight.velocity);
     }else Serial.printf("Flight auto-start failed: %s\n",journal.error());
   }
@@ -753,7 +754,7 @@ void buttonsTick() {
         autoStart.stopped();
         if(geometryRotation>=0){geometryRotation=-1;screen::endGeometryTest();}
         menu.close();currentPage=buttons::JournalPage;journalIndex=0;
-        strcpy(menuNotice,ok?"ПОЛЁТ СОХРАНЁН":"ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ");
+        strcpy(menuNotice,ok?i18n::tr("ПОЛЁТ СОХРАНЁН"):i18n::tr("ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ"));
         Serial.println(menuNotice);
         break;
       }
@@ -773,52 +774,61 @@ void buttonsTick() {
         Serial.println(audioEnabled ? "Button: sound ON" : "Button: muted");
         break;
       case buttons::Action::SaveQnh: {
-        if (journal.active()) { strcpy(menuNotice,"СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ"); break; }
-        if (!flight.setQnh(menu.draft)) { strcpy(menuNotice, "ОШИБКА QNH"); break; }
+        if (journal.active()) { strcpy(menuNotice,i18n::tr("СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ")); break; }
+        if (!flight.setQnh(menu.draft)) { strcpy(menuNotice, i18n::tr("ОШИБКА QNH")); break; }
         stopSound();
         const bool saved = settingsReady && settings.putFloat("qnh", flight.qnh) == sizeof(float);
-        strcpy(menuNotice, saved ? "QNH СОХРАНЁН. ПРОГРЕВ ФИЛЬТРА." : "QNH ПРИМЕНЁН, НЕ СОХРАНЁН.");
+        strcpy(menuNotice, saved ? i18n::tr("QNH СОХРАНЁН. ПРОГРЕВ ФИЛЬТРА.") : i18n::tr("QNH ПРИМЕНЁН, НЕ СОХРАНЁН."));
         Serial.println(menuNotice);
         break;
       }
       case buttons::Action::SaveAverage: {
-        if (!flight.setAverage(menu.draft)) { strcpy(menuNotice, "ОШИБКА ПЕРИОДА УСРЕДНЕНИЯ"); break; }
+        if (!flight.setAverage(menu.draft)) { strcpy(menuNotice, i18n::tr("ОШИБКА ПЕРИОДА УСРЕДНЕНИЯ")); break; }
         const bool saved = settingsReady && settings.putFloat("avg", flight.averageSeconds) == sizeof(float);
-        strcpy(menuNotice, saved ? "УСРЕДНЕНИЕ СОХРАНЕНО." : "УСРЕДНЕНИЕ НЕ СОХРАНЕНО.");
+        strcpy(menuNotice, saved ? i18n::tr("УСРЕДНЕНИЕ СОХРАНЕНО.") : i18n::tr("УСРЕДНЕНИЕ НЕ СОХРАНЕНО."));
         Serial.println(menuNotice);
         break;
       }
       case buttons::Action::Zero:
-        strcpy(menuNotice, flight.zero(millis()) ? "ОТНОСИТ. ВЫСОТА ОБНУЛЕНА." : "НЕТ ДАВЛЕНИЯ. НОЛЬ НЕ ИЗМЕНЁН.");
+        strcpy(menuNotice, flight.zero(millis()) ? i18n::tr("ОТНОСИТ. ВЫСОТА ОБНУЛЕНА.") : i18n::tr("НЕТ ДАВЛЕНИЯ. НОЛЬ НЕ ИЗМЕНЁН."));
         Serial.println(menuNotice);
         break;
       case buttons::Action::OpenClock:
         menu.date = deviceClock.available(millis()) ? deviceClock.local(millis()) : calendar::DateTime{};
         break;
       case buttons::Action::SaveClock: {
-        if (journal.active()) { strcpy(menuNotice,"СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ"); break; }
+        if (journal.active()) { strcpy(menuNotice,i18n::tr("СНАЧАЛА ЗАВЕРШИТЕ ПОЛЁТ")); break; }
         if (!settingsReady || settings.putBool("rtcPending",true) != 1) {
-          strcpy(menuNotice,"НЕТ ДОСТУПА К НАСТРОЙКАМ"); break;
+          strcpy(menuNotice,i18n::tr("НЕТ ДОСТУПА К НАСТРОЙКАМ")); break;
         }
         deviceClock.formatCertain = false;
         if (!deviceClock.setLocal(menu.date)) {
-          strcpy(menuNotice,"ОШИБКА ЗАПИСИ ЧАСОВ"); break;
+          strcpy(menuNotice,i18n::tr("ОШИБКА ЗАПИСИ ЧАСОВ")); break;
         }
         if (settings.putBool("rtcUTC",true) != 1 || settings.putBool("rtcPending",false) != 1) {
-          strcpy(menuNotice,"ВРЕМЯ НЕ СОХРАНЕНО. ПОВТОРИТЕ"); break;
+          strcpy(menuNotice,i18n::tr("ВРЕМЯ НЕ СОХРАНЕНО. ПОВТОРИТЕ")); break;
         }
         deviceClock.formatCertain = true; menu.mode = buttons::Mode::List;
-        printRtc(false); strcpy(menuNotice,"ДАТА И ВРЕМЯ СОХРАНЕНЫ");
+        printRtc(false); strcpy(menuNotice,i18n::tr("ДАТА И ВРЕМЯ СОХРАНЕНЫ"));
         break;
+      }
+      case buttons::Action::OpenLanguage: menu.draft=int(i18n::language());break;
+      case buttons::Action::SaveLanguage: {
+        const int chosen=int(menu.draft);
+        if(chosen<0||chosen>1||!settingsReady||settings.putInt("lang",chosen)!=sizeof(int)){
+          strcpy(menuNotice,i18n::tr("ОШИБКА СОХРАНЕНИЯ ЯЗЫКА"));break;
+        }
+        i18n::setLanguage(chosen);menu.mode=buttons::Mode::List;
+        strcpy(menuNotice,i18n::tr("ЯЗЫК СОХРАНЁН"));drawCurrent(true);break;
       }
       case buttons::Action::OpenTimezone: menu.draft = deviceClock.zoneMinutes; break;
       case buttons::Action::SaveTimezone: {
         const int zone = int(menu.draft);
         if (!calendar::validZone(zone) || !settingsReady || settings.putInt("tzMin",zone) != sizeof(int)) {
-          strcpy(menuNotice,"ОШИБКА СОХРАНЕНИЯ ПОЯСА"); break;
+          strcpy(menuNotice,i18n::tr("ОШИБКА СОХРАНЕНИЯ ПОЯСА")); break;
         }
         deviceClock.zoneMinutes = zone; menu.mode = buttons::Mode::List;
-        printRtc(false); strcpy(menuNotice,"ЧАСОВОЙ ПОЯС СОХРАНЁН"); break;
+        printRtc(false); strcpy(menuNotice,i18n::tr("ЧАСОВОЙ ПОЯС СОХРАНЁН")); break;
       }
       case buttons::Action::OpenJournal: currentPage = buttons::JournalPage; journalIndex = 0; break;
       case buttons::Action::JournalNext:
@@ -831,28 +841,28 @@ void buttonsTick() {
         if (journal.active()) {
           const bool ok = journal.stop(millis());
           autoStart.stopped();
-          strcpy(menuNotice,ok?"ПОЛЁТ СОХРАНЁН":"ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ");
+          strcpy(menuNotice,ok?i18n::tr("ПОЛЁТ СОХРАНЁН"):i18n::tr("ОШИБКА ЗАВЕРШЕНИЯ ЗАПИСИ"));
           menu.finishFlightDialog(); journalIndex = 0;
-        } else if (!flight.ready(millis())) strcpy(menuNotice,"ДОЖДИТЕСЬ ДАННЫХ БАРОМЕТРА");
+        } else if (!flight.ready(millis())) strcpy(menuNotice,i18n::tr("ДОЖДИТЕСЬ ДАННЫХ БАРОМЕТРА"));
         else if (journal.start(millis(),deviceClock.utc(millis()),deviceClock.trusted(millis()),
                               deviceClock.zoneMinutes,flight.qnh,flight.height)) {
-          strcpy(menuNotice,"ЗАПИСЬ ПОЛЁТА НАЧАТА"); menu.finishFlightDialog(); journalIndex = 0;
+          strcpy(menuNotice,i18n::tr("ЗАПИСЬ ПОЛЁТА НАЧАТА")); menu.finishFlightDialog(); journalIndex = 0;
         } else snprintf(menuNotice,sizeof(menuNotice),"%s",journal.error());
         break;
       case buttons::Action::ClearLogs: {
         const bool ok = journal.clear();
         journalIndex = 0;
-        snprintf(menuNotice,sizeof(menuNotice),"%s",ok?"ЖУРНАЛ ОЧИЩЕН":journal.error());
+        snprintf(menuNotice,sizeof(menuNotice),"%s",ok?i18n::tr("ЖУРНАЛ ОЧИЩЕН"):journal.error());
         break;
       }
       case buttons::Action::OpenBatteryCells: menu.draft = batteryCells ? batteryCells : 1; break;
       case buttons::Action::SaveBatteryCells: {
         const int cells = int(menu.draft);
         if (cells < 1 || cells > 6 || !settingsReady || settings.putInt("cells",cells) != sizeof(int)) {
-          strcpy(menuNotice,"ОШИБКА СОХРАНЕНИЯ БАТАРЕИ"); break;
+          strcpy(menuNotice,i18n::tr("ОШИБКА СОХРАНЕНИЯ БАТАРЕИ")); break;
         }
         batteryCells = cells; menu.mode = buttons::Mode::List;
-        batteryTick(millis(),true); strcpy(menuNotice,"ЧИСЛО ЯЧЕЕК СОХРАНЕНО"); break;
+        batteryTick(millis(),true); strcpy(menuNotice,i18n::tr("ЧИСЛО ЯЧЕЕК СОХРАНЕНО")); break;
       }
       default: break;
     }
@@ -864,8 +874,9 @@ void setup() {
   digitalWrite(BUZZER_PIN, LOW);
   Serial.begin(115200);
   delay(1200);
-  screen::begin();
   settingsReady = settings.begin("variometer", false);
+  i18n::setLanguage(settingsReady?settings.getInt("lang",0):0);
+  screen::begin();
   if (settingsReady) {
     const int savedVolume=settings.getInt("volume",10);
     audioVolume.level=savedVolume>=0&&savedVolume<=10?uint8_t(savedVolume):10;
@@ -924,8 +935,8 @@ void loop() {
       else Serial.println("VARIO: warming up or missing pressure; sound inhibited");
     }
   }
-  screen::set(screen::State, "%s / %s", streaming ? "ПОРТ ВКЛ" : "ПОРТ ВЫКЛ",
-              soundStep >= 0 ? "ТЕСТ ЗВУКА" : (qmcPReady ? "QMC5883P" : qmcReady ? "QMC5883L" : hmcReady ? "HMC5883L" : "НЕТ МАГНИТОМЕТРА"));
+  screen::set(screen::State, "%s / %s", streaming ? i18n::tr("ПОРТ ВКЛ") : i18n::tr("ПОРТ ВЫКЛ"),
+              soundStep >= 0 ? i18n::tr("ТЕСТ ЗВУКА") : (qmcPReady ? "QMC5883P" : qmcReady ? "QMC5883L" : hmcReady ? "HMC5883L" : i18n::tr("НЕТ МАГНИТОМЕТРА")));
   if (millis() - displayTime >= 200) { displayTime = millis(); drawCurrent(); }
   delay(2);
 }

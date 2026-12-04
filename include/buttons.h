@@ -33,11 +33,11 @@ class Gestures {
   uint32_t pressed = 0, repeated = 0;
 };
 
-enum class Mode { Closed, List, Qnh, Average, ConfirmZero, BuzzerTest, Clock, Timezone, ConfirmFlight, BatteryCells, ConfirmClearLogs };
+enum class Mode { Closed, List, Qnh, Average, ConfirmZero, BuzzerTest, Clock, Timezone, ConfirmFlight, BatteryCells, ConfirmClearLogs, Language };
 enum class Action { None, Page, ToggleSound, SaveQnh, SaveAverage, Zero, StartBuzzerTest, StopBuzzerTest,
   OpenClock, SaveClock, OpenTimezone, SaveTimezone, ToggleFlight, OpenJournal, JournalPrevious, JournalNext,
-  OpenBatteryCells, SaveBatteryCells, ClearLogs, StopFlight, VolumeUp, VolumeDown };
-constexpr int MenuCount = 10;
+  OpenBatteryCells, SaveBatteryCells, ClearLogs, StopFlight, VolumeUp, VolumeDown, OpenLanguage, SaveLanguage };
+constexpr int MenuCount = 11;
 constexpr uint8_t JournalPage = 3;
 constexpr uint8_t PageCount = 4;
 inline uint8_t nextPage(uint8_t current) { return (current + 1) % PageCount; }
@@ -97,6 +97,11 @@ struct Menu {
     if (key == Key::Up || key == Key::Down) {
       const int direction = key == Key::Up ? 1 : -1;
       if (mode == Mode::List) selected = (selected - direction + MenuCount) % MenuCount;
+      if (mode == Mode::Language) {
+        draft += direction;
+        if(draft<0)draft=0;
+        if(draft>1)draft=1;
+      }
       if (mode == Mode::Timezone) {
         draft += direction * 15;
         if (draft < -720) draft = -720;
@@ -118,6 +123,7 @@ struct Menu {
     if (key != Key::Ok || event != Event::Short) return Action::None;
     if (mode == Mode::Qnh) { mode = Mode::List; return Action::SaveQnh; }
     if (mode == Mode::Average) { mode = Mode::List; return Action::SaveAverage; }
+    if (mode == Mode::Language) return Action::SaveLanguage;
     if (mode == Mode::Timezone) return Action::SaveTimezone;
     if (mode == Mode::BatteryCells) { mode = Mode::List; return Action::None; }
     if (mode == Mode::ConfirmFlight) {
@@ -142,7 +148,8 @@ struct Menu {
       case 6: close(); return Action::OpenJournal;
       case 7: mode = Mode::BatteryCells; return Action::OpenBatteryCells; // Read-only battery info.
       case 8: mode = Mode::ConfirmClearLogs; confirm = false; break;
-      case 9: close(); break;
+      case 9: mode=Mode::Language;return Action::OpenLanguage;
+      case 10: close(); break;
     }
     return Action::None;
   }

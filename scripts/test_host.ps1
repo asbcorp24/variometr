@@ -21,7 +21,9 @@ try {
     & "./$taskOutput"
     if ($LASTEXITCODE -ne 0) { throw "Test failed: $Name" }
   }
-  foreach ($taskName in @('vario','autostart','audio','compass','battery','russian','calendar','flight_log')) {
+  python scripts/check_i18n.py
+  if ($LASTEXITCODE -ne 0) { throw 'Missing interface translation' }
+  foreach ($taskName in @('i18n','vario','autostart','audio','compass','battery','russian','calendar','flight_log')) {
     Invoke-HostTest $taskName @("test/${taskName}_host.cpp")
   }
   python scripts/prepare_qmcp_host.py

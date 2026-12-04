@@ -1,4 +1,5 @@
 #pragma once
+#include "i18n.h"
 #include <cstdint>
 #include <cmath>
 
@@ -7,7 +8,7 @@ constexpr uint8_t Address = 0x36;
 enum class Mode { Demo, Measured, Error, VoltageOnly };
 enum class Source { None, INA228, MAX17048 };
 inline const char *sourceName(Source source) {
-  return source==Source::INA228 ? "INA228" : source==Source::MAX17048 ? "MAX17048" : "НЕТ ДАТЧИКА";
+  return source==Source::INA228 ? "INA228" : source==Source::MAX17048 ? "MAX17048" : i18n::tr("НЕТ ДАТЧИКА");
 }
 struct State {
   Mode mode = Mode::Error;

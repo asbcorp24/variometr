@@ -102,9 +102,18 @@ int main() {
   m.handle(Key::Ok,Event::Short,qnh,avg);assert(m.mode==Mode::List);
   m.handle(Key::Ok,Event::Short,qnh,avg);m.handle(Key::Down,Event::Short,qnh,avg);
   assert(m.handle(Key::Ok,Event::Short,qnh,avg)==Action::ClearLogs);
-  m.selected=9;m.handle(Key::Down,Event::Short,qnh,avg);assert(m.selected==0);
-  m.handle(Key::Up,Event::Short,qnh,avg);assert(m.selected==9);
+  m.selected=10;m.handle(Key::Down,Event::Short,qnh,avg);assert(m.selected==0);
+  m.handle(Key::Up,Event::Short,qnh,avg);assert(m.selected==10);
   m.handle(Key::Ok,Event::Short,qnh,avg);assert(m.mode==Mode::Closed);
+  m.mode=Mode::List;m.selected=9;
+  assert(m.handle(Key::Ok,Event::Short,qnh,avg)==Action::OpenLanguage&&m.mode==Mode::Language);
+  m.draft=0;m.handle(Key::Up,Event::Short,qnh,avg);assert(m.draft==1);
+  m.handle(Key::Up,Event::Repeat,qnh,avg);assert(m.draft==1);
+  assert(m.handle(Key::Ok,Event::Short,qnh,avg)==Action::SaveLanguage);
+  m.handle(Key::Back,Event::Short,qnh,avg);assert(m.mode==Mode::List);
+  m.handle(Key::Ok,Event::Short,qnh,avg);m.draft=1;
+  m.handle(Key::Down,Event::Short,qnh,avg);assert(m.draft==0);
+  m.handle(Key::Back,Event::Short,qnh,avg);assert(m.mode==Mode::List);
   // Every visible item is free of QNH, zero-altitude and battery-cell editing.
   for(int item=0;item<MenuCount;++item){
     Menu u;u.mode=Mode::List;u.selected=item;
@@ -126,5 +135,5 @@ int main() {
   assert(volume.handle(Key::Up,Event::Short,qnh,avg,true,false)==Action::JournalPrevious);
   volume.mode=Mode::List;volume.selected=0;
   assert(volume.handle(Key::Down,Event::Short,qnh,avg,false,true)==Action::None&&volume.selected==1);
-  std::puts("PASS: Bounce2, gestures, ten-item user menu, calibration hidden, battery read-only, clock, flight and journal controls");
+  std::puts("PASS: Bounce2, gestures, eleven-item user menu, RU/EN selection, calibration hidden, battery read-only, clock, flight and journal controls");
 }

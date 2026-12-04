@@ -1,4 +1,5 @@
 #include "diagnostic_display.h"
+#include "i18n.h"
 #include "screen_host_panel.h"
 #include <cassert>
 #include <cstdio>
@@ -55,7 +56,7 @@ int main(){
   screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,changedBattery,false);
   assert(DisplayPanel::instance->drawn>0&&DisplayPanel::instance->drawn<30000); // Only two rows.
   screen::drawBattery(changedBattery);DisplayPanel::instance->save(".pio/ui/menu_selection.bmp");
-  menu.selected=9;draw(".pio/ui/menu_last.bmp");
+  menu.selected=10;draw(".pio/ui/menu_last.bmp");
   menu.mode=buttons::Mode::Clock;menu.date.year=2026;menu.date.month=10;menu.date.day=19;menu.dateField=4;draw(".pio/ui/clock.bmp");
   screen::drawJournal(journal,0,clock,"",true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal.bmp");
   FlightJournal empty;empty.begin();screen::drawJournal(empty,0,clock,"",true);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal_empty.bmp");
@@ -77,6 +78,21 @@ int main(){
   heading.update(100,0,10100);screen::drawCompass(heading,10100,true);
   heading.update(0,-100,10200);screen::drawCompass(heading,10200,false);
   screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/compass_updated.bmp");
+  menu.mode=buttons::Mode::Language;menu.draft=1;draw(".pio/ui/language_ru.bmp");
+  i18n::setLanguage(1);
+  screen::drawVario(f,10000,true,journal,false,5);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/vario_en.bmp");
+  screen::drawCompass(heading,10200,false);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/compass_en.bmp");
+  screen::draw(false);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/diagnostics_en.bmp");
+  screen::drawJournal(journal,0,clock,"",false);screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/journal_en.bmp");
+  menu.mode=buttons::Mode::List;menu.selected=0;draw(".pio/ui/menu_en.bmp");
+  menu.selected=9;draw(".pio/ui/menu_language_en.bmp");
+  menu.mode=buttons::Mode::Language;menu.draft=0;draw(".pio/ui/language_en.bmp");
+  menu.mode=buttons::Mode::Clock;draw(".pio/ui/clock_en.bmp");
+  menu.mode=buttons::Mode::BatteryCells;menu.draft=1;draw(".pio/ui/battery_en.bmp");
+  menu.mode=buttons::Mode::ConfirmClearLogs;draw(".pio/ui/clear_logs_en.bmp");
+  i18n::setLanguage(0);menu.mode=buttons::Mode::List;menu.selected=9;
+  screen::drawMenu(menu,1013.25,10,true,"",false,journal,0,clock,battery,false);
+  screen::drawBattery(battery);DisplayPanel::instance->save(".pio/ui/menu_ru_again.bmp");
   assert(DisplayPanel::instance->clipped==0);
   std::puts("PASS: actual screen renderer, 320x480 pages, white background / black text / grey selection, no clipped pixels; BMP previews in .pio/ui");
 }
