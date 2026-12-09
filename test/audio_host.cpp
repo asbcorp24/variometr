@@ -11,12 +11,18 @@ int main() {
   for(int i=0;i<10;++i)assert(volume.step(1));
   // Audible mapping: faster climb means higher pitch and shorter cycle.
   uint32_t hz=0,period=10000;
-  for(double v:{0.2,0.5,1.0,1.5,2.0,3.0,5.0,10.0}) {
+  for(double v:{0.2,0.5,1.0,1.5,2.0,3.0,5.0,6.0}) {
     auto p=soundPattern(v,Sound::Climb);
     assert(p.frequency>hz&&p.periodMs<period&&p.onMs>0&&p.onMs<p.periodMs);
     hz=p.frequency;period=p.periodMs;
   }
-  assert(soundPattern(20,Sound::Climb).frequency==3200);
+  const auto limit=soundPattern(6,Sound::Climb);
+  assert(limit.frequency==3200&&limit.periodMs==140);
+  assert(soundPattern(5.5,Sound::Climb).frequency<limit.frequency);
+  for(double v:{6.1,7.0,10.0,20.0}){
+    const auto capped=soundPattern(v,Sound::Climb);
+    assert(capped.frequency==limit.frequency&&capped.periodMs==limit.periodMs&&capped.onMs==limit.onMs);
+  }
   auto sink=soundPattern(-2,Sound::Sink);
   assert(tone(-2,Sound::Sink,0)==450&&tone(-2,Sound::Sink,sink.onMs)==0);
   assert(soundPattern(-8,Sound::Sink).frequency<sink.frequency);

@@ -119,6 +119,7 @@ struct Volume {
     return widths[level<=10?level:10];
   }
 };
+constexpr double ClimbSoundLimit = 6.0; // m/s: pitch and cadence saturate above this speed.
 struct SoundPattern {
   uint32_t frequency, periodMs, onMs;
   SoundPattern(uint32_t hz=0, uint32_t period=0, uint32_t on=0)
@@ -134,11 +135,11 @@ inline SoundPattern soundPattern(double speed, Sound mode) {
     return {uint32_t(std::lround(450 - fraction * 200)), period, period / 2};
   }
   // Distinct pitch and cadence changes in the usual 0.2..2 m/s climb range.
-  static const double speeds[] = {0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0};
+  static const double speeds[] = {0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 5.0, ClimbSoundLimit};
   static const uint32_t pitches[] = {880, 1100, 1400, 1700, 2000, 2300, 2700, 3200};
   static const uint32_t periods[] = {900, 700, 500, 360, 260, 220, 180, 140};
   // Quantize to 0.1 m/s to avoid pitch flutter from small pressure fluctuations.
-  const double v = std::fmax(0.2, std::fmin(10.0, std::round(speed * 10.0) / 10.0));
+  const double v = std::fmax(0.2, std::fmin(ClimbSoundLimit, std::round(speed * 10.0) / 10.0));
   for (unsigned i = 1; i < 8; ++i) {
     if (v > speeds[i]) continue;
     const double f = (v - speeds[i-1]) / (speeds[i] - speeds[i-1]);
